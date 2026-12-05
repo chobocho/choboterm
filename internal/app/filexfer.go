@@ -177,7 +177,7 @@ func (a *App) FileDownload(tabID int, remotePath string, size int64) (string, er
 	local, finish, err := a.picker().SaveFile(dialog.Opts{
 		Title: i18n.Tr("다운로드"),
 		Dir:   transfer.DownloadsDir(),
-		Name:  path.Base(remotePath),
+		Name:  transfer.LocalName(path.Base(remotePath)),
 	})
 	if err != nil || local == "" {
 		return "", err
@@ -375,6 +375,8 @@ func (a *App) FileDownloadMany(tabID int, dir string, entries []transfer.FileEnt
 		size          int64
 	}
 	var items []downItem
+	// Local names go through LocalName: a server's listing may hold names
+	// that would climb out of the folder ("../../x").
 	var collect func(fs transfer.RemoteFS, remote, local string, e transfer.FileEntry) error
 	collect = func(fs transfer.RemoteFS, remote, local string, e transfer.FileEntry) error {
 		if !e.IsDir {
@@ -389,7 +391,7 @@ func (a *App) FileDownloadMany(tabID int, dir string, entries []transfer.FileEnt
 			return err
 		}
 		for _, c := range list {
-			if err := collect(fs, path.Join(remote, c.Name), filepath.Join(local, c.Name), c); err != nil {
+			if err := collect(fs, path.Join(remote, c.Name), filepath.Join(local, transfer.LocalName(c.Name)), c); err != nil {
 				return err
 			}
 		}
@@ -397,7 +399,7 @@ func (a *App) FileDownloadMany(tabID int, dir string, entries []transfer.FileEnt
 	}
 	err := t.withFS(func(fs transfer.RemoteFS) error {
 		for _, e := range entries {
-			if err := collect(fs, path.Join(dir, e.Name), transfer.UniquePath(localDir, e.Name), e); err != nil {
+			if err := collect(fs, path.Join(dir, e.Name), transfer.UniquePath(localDir, transfer.LocalName(e.Name)), e); err != nil {
 				return err
 			}
 		}

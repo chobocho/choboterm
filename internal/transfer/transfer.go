@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -43,6 +44,28 @@ type FileEntry struct {
 	Size    int64  `json:"size"`
 	IsDir   bool   `json:"isDir"`
 	ModTime string `json:"modTime"`
+}
+
+// LocalName turns a file name from a server into one path element on this
+// PC. The server chooses its names: "../../x" (or `..\..\x` on Windows)
+// joined to the download folder would be written outside it. Separators
+// become "_", as do the characters Windows refuses there (":" would name a
+// stream of another file).
+func LocalName(name string) string {
+	windows := runtime.GOOS == "windows"
+	name = strings.Map(func(r rune) rune {
+		switch {
+		case r == '/' || r == '\\' || r == 0:
+			return '_'
+		case windows && (r < 0x20 || strings.ContainsRune(`<>:"|?*`, r)):
+			return '_'
+		}
+		return r
+	}, name)
+	if name == "" || name == "." || name == ".." {
+		return "_"
+	}
+	return name
 }
 
 // XferProgress is emitted as "xfer:progress" while a file is transferred.

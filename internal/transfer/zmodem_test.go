@@ -276,3 +276,15 @@ func TestZmodemReceiveStopsAtAnnouncedSize(t *testing.T) {
 		t.Fatalf("a partial file was left: %v", ents)
 	}
 }
+
+func TestLocalNameIsOnePathElement(t *testing.T) {
+	for _, name := range []string{"../../x", `..\..\x`, "/etc/passwd", "a/b", `a\b`, "..", ".", "", "a\x00b"} {
+		got := LocalName(name)
+		if got == "" || got == "." || got == ".." || strings.ContainsAny(got, "/\\\x00") || filepath.Base(got) != got {
+			t.Errorf("LocalName(%q) = %q", name, got)
+		}
+	}
+	if got := LocalName("보고서 v1.2.txt"); got != "보고서 v1.2.txt" {
+		t.Errorf("an ordinary name changed: %q", got)
+	}
+}
