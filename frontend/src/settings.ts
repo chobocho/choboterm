@@ -48,9 +48,48 @@ export async function loadSettings() {
     return settings;
 }
 
+// Changes not written yet. They are written onto the settings as stored
+// now, not onto this page's copy from when it loaded: the window and each
+// browser page have a copy, and saving a whole copy undid what the others had
+// saved since (a macro added in the window was gone after Ctrl+wheel in a
+// browser).
+let pending: ((s: config.Settings) => void)[] = [];
+
+async function flush() {
+    const changes = pending;
+    pending = [];
+    let stored: config.Settings;
+    try {
+        stored = await GetSettings();
+        stored.macros ??= [];
+        for (const change of changes) change(stored);
+    } catch {
+        stored = settings; // can't read them: this page's copy is the best there is
+    }
+    await SaveSettings(stored).catch(() => undefined);
+}
+
 /** Changes settings and writes them shortly after (several quick changes are written once). */
 export function saveSettings(change: (s: config.Settings) => void) {
     change(settings);
+    pending.push(change);
     clearTimeout(timer);
-    timer = window.setTimeout(() => SaveSettings(settings).catch(() => undefined), 300);
+    timer = window.setTimeout(flush, 300);
+}
+
+/**
+ * Takes the macros as stored now (another page may have changed them), for
+ * the macro window, which saves the whole list. Resolves to whether this
+ * page's list changed.
+ */
+export async function refreshMacros() {
+    if (pending.length > 0) return false; // this page's own edits come first
+    try {
+        const stored = (await GetSettings()).macros ?? [];
+        if (pending.length > 0 || JSON.stringify(stored) === JSON.stringify(settings.macros)) return false;
+        settings.macros = stored;
+        return true;
+    } catch {
+        return false;
+    }
 }

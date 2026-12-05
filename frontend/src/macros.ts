@@ -2,7 +2,7 @@
 // (Ctrl+Shift+M) or with the function key bound to them.
 
 import {config} from '../wailsjs/go/models';
-import {saveSettings, settings} from './settings';
+import {refreshMacros, saveSettings, settings} from './settings';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -174,6 +174,10 @@ export function openMacros(sendMacro: (m: config.Macro) => void, close: () => vo
     overlay.hidden = false;
     select(selected >= 0 ? selected : 0);
     list.focus();
+    // Another page may have changed the macros since this one loaded.
+    refreshMacros().then(changed => {
+        if (changed && !overlay.hidden) select(selected >= 0 ? selected : 0);
+    });
 }
 
 export function closeMacros() {
