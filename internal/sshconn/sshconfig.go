@@ -40,7 +40,7 @@ func LoadConfig() *ssh_config.Config {
 	if _, err := os.Stat(p); err != nil {
 		return nil
 	}
-	cfg, err := ssh_config.Decode(strings.NewReader(expandConfig(p, 0)))
+	cfg, err := ssh_config.Decode(strings.NewReader((&configExpander{}).expand(p)))
 	if err != nil {
 		return nil
 	}
@@ -50,7 +50,42 @@ func LoadConfig() *ssh_config.Config {
 // maxIncludeDepth is how deep Include files may nest, as in OpenSSH.
 const maxIncludeDepth = 16
 
-// expandConfig returns an ssh config file as the parser can read it:
+// maxIncludedFiles bounds how many files one config may pull in, counting a
+// file each time it is included.
+const maxIncludedFiles = 256
+
+// configExpander puts Include files in place. The depth limit alone left a
+// folder whose files include the folder again (Include conf.d/* inside
+// conf.d) to be expanded files^16 times: three files never finished. A file
+// that is being expanded is not included again inside itself, and the total
+// is bounded for the shapes that still multiply.
+type configExpander struct {
+	open  []string // the files being expanded, outermost first
+	files int
+}
+
+func (e *configExpander) expanding(path string) bool {
+	for _, p := range e.open {
+		if sameFile(p, path) {
+			return true
+		}
+	}
+	return false
+}
+
+func sameFile(a, b string) bool {
+	if a == b {
+		return true
+	}
+	x, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	y, err := os.Stat(b)
+	return err == nil && os.SameFile(x, y)
+}
+
+// expand returns an ssh config file as the parser can read it:
 //
 //   - Include files are put in place, so their Host names are listed and
 //     used like the others. A Host or Match in an included file ends with
@@ -58,11 +93,17 @@ const maxIncludeDepth = 16
 //   - A Match the parser can't read (exec, user, final, several criteria)
 //     would make it fail on the whole file, losing every name in it. Such a
 //     block becomes one that matches no host, and the rest still works.
-func expandConfig(path string, depth int) string {
-	data, err := os.ReadFile(path)
-	if err != nil || depth > maxIncludeDepth {
+func (e *configExpander) expand(path string) string {
+	if len(e.open) > maxIncludeDepth || e.files > maxIncludedFiles || e.expanding(path) {
 		return ""
 	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	e.files++
+	e.open = append(e.open, path)
+	defer func() { e.open = e.open[:len(e.open)-1] }()
 	var out strings.Builder
 	block := "" // the Host or Match line in effect; "" = before the first (all hosts)
 	for _, line := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
@@ -70,7 +111,7 @@ func expandConfig(path string, depth int) string {
 		switch key {
 		case "include":
 			for _, f := range includeFiles(val) {
-				out.WriteString(expandConfig(f, depth+1))
+				out.WriteString(e.expand(f))
 				out.WriteString("\n")
 			}
 			if block == "" {

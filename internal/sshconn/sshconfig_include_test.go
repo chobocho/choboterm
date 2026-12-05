@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 // writeConfigTree writes files under dir (slash paths) and points
@@ -135,5 +136,30 @@ Host seoul
 		if got := LookupTarget(cfg, in); got != want {
 			t.Errorf("%q: got %+v, want %+v", in, got, want)
 		}
+	}
+}
+
+// Files of a folder that include the folder again were expanded files^16
+// times: with three files LoadConfig never came back.
+func TestConfigIncludeOwnFolder(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".ssh")
+	files := map[string]string{"config": "Include conf.d/*\nInclude config\n"}
+	for _, n := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
+		files["conf.d/"+n+".conf"] = "Include conf.d/*\nHost " + n + "\n  User user-" + n + "\n"
+	}
+	writeConfigTree(t, dir, home, files)
+	done := make(chan [2]string, 1)
+	go func() {
+		cfg := LoadConfig()
+		done <- [2]string{ConfigGet(cfg, "a", "User"), ConfigGet(cfg, "h", "User")}
+	}()
+	select {
+	case got := <-done:
+		if got != [2]string{"user-a", "user-h"} {
+			t.Errorf("User of a and h = %q", got)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("LoadConfig still expanding files that include their own folder")
 	}
 }
