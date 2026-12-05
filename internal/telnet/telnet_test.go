@@ -128,3 +128,50 @@ func TestTelnetKeepAliveSendsNOP(t *testing.T) {
 		t.Fatalf("got % X, want IAC NOP", got)
 	}
 }
+
+// IAC SB that never ends kept everything after it (64 MB in a test) and
+// passed nothing to the terminal.
+func TestTelnetSubnegotiationWithoutEnd(t *testing.T) {
+	s := &Session{sentLogin: true, sentPass: true}
+	s.parse([]byte{tnIAC, tnSB, optTType})
+	out := 0
+	for i := 0; i < 64; i++ {
+		out += len(s.parse(bytes.Repeat([]byte("A"), 4096)))
+	}
+	if len(s.sb) > maxSubnegotiation {
+		t.Errorf("subnegotiation buffer holds %d bytes", len(s.sb))
+	}
+	if out < 60*4096 {
+		t.Errorf("only %d bytes reached the terminal", out)
+	}
+}
+
+// The saved password was never sent to an EUC-KR server's Korean prompt:
+// the prompt was compared with UTF-8 text only.
+func TestTelnetAutoLoginKoreanPromptInEUCKR(t *testing.T) {
+	for _, c := range []struct{ name, prompt string }{
+		{"UTF-8", "비밀번호: "},
+		{"EUC-KR", string(euckr("비밀번호: ")[0])},
+		{"EUC-KR 암호", "\r\n" + string(euckr("암호:")[0])},
+	} {
+		a, b := net.Pipe()
+		got := make(chan string, 1)
+		go func() {
+			buf := make([]byte, 64)
+			n, _ := b.Read(buf)
+			got <- string(buf[:n])
+		}()
+		s := &Session{conn: a, pass: "secret", sentLogin: true, loginDeadline: time.Now().Add(time.Minute)}
+		s.autoLogin(s.parse([]byte(c.prompt)))
+		select {
+		case sent := <-got:
+			if sent != "secret\r\x00" { // Telnet sends CR as CR NUL
+				t.Errorf("%s: sent %q", c.name, sent)
+			}
+		case <-time.After(2 * time.Second):
+			t.Errorf("%s: the password was not sent", c.name)
+		}
+		a.Close()
+		b.Close()
+	}
+}

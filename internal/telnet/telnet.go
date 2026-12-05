@@ -3,12 +3,15 @@
 package telnet
 
 import (
+	"bytes"
 	"fmt"
 	"net"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/text/encoding/korean"
 
 	"choboterm/internal/terminal"
 )
@@ -224,6 +227,7 @@ func (t *Session) parse(in []byte) []byte {
 					continue
 				}
 				t.sb = append(t.sb, b)
+				t.sbOverflow()
 				continue
 			}
 			if b == tnIAC {
@@ -231,9 +235,24 @@ func (t *Session) parse(in []byte) []byte {
 				continue
 			}
 			t.sb = append(t.sb, b)
+			t.sbOverflow()
 		}
 	}
 	return out
+}
+
+// maxSubnegotiation is far more than any subnegotiation choboterm answers
+// (terminal type, window size) carries.
+const maxSubnegotiation = 1024
+
+// sbOverflow gives up on a subnegotiation that never ends (IAC SB without
+// IAC SE: a broken server, or binary noise holding FF FA). Without it the
+// buffer grew without limit and nothing reached the terminal any more.
+func (t *Session) sbOverflow() {
+	if len(t.sb) > maxSubnegotiation {
+		t.sb, t.sbIAC = t.sb[:0], false
+		t.state = stData
+	}
 }
 
 func (t *Session) negotiate(cmd, opt byte) {
@@ -295,17 +314,45 @@ func (t *Session) autoLogin(data []byte) {
 	}
 	text := strings.ToLower(strings.TrimRight(string(t.tail), " \t"))
 
-	if !t.sentLogin && hasPromptSuffix(text, "login:", "username:", "user:", "user name:", "아이디:") {
+	// The Korean prompts of an EUC-KR server arrive in that encoding; text
+	// above is only right for ASCII and UTF-8.
+	raw := bytes.TrimRight(t.tail, " \t")
+	if !t.sentLogin && (hasPromptSuffix(text, "login:", "username:", "user:", "user name:", "아이디:") || hasRawSuffix(raw, loginPromptsEUCKR)) {
 		t.sentLogin = true
 		t.tail = t.tail[:0]
 		_, _ = t.Write([]byte(t.login + "\r"))
 		return
 	}
-	if !t.sentPass && hasPromptSuffix(text, "password:", "passwd:", "비밀번호:", "암호:") {
+	if !t.sentPass && (hasPromptSuffix(text, "password:", "passwd:", "비밀번호:", "암호:") || hasRawSuffix(raw, passPromptsEUCKR)) {
 		t.sentPass = true
 		t.tail = t.tail[:0]
 		_, _ = t.Write([]byte(t.pass + "\r"))
 	}
+}
+
+// The Korean prompts as an EUC-KR server sends them.
+var (
+	loginPromptsEUCKR = euckr("아이디:")
+	passPromptsEUCKR  = euckr("비밀번호:", "암호:")
+)
+
+func euckr(prompts ...string) [][]byte {
+	var out [][]byte
+	for _, p := range prompts {
+		if b, err := korean.EUCKR.NewEncoder().Bytes([]byte(p)); err == nil {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+func hasRawSuffix(raw []byte, prompts [][]byte) bool {
+	for _, p := range prompts {
+		if bytes.HasSuffix(raw, p) {
+			return true
+		}
+	}
+	return false
 }
 
 func hasPromptSuffix(text string, prompts ...string) bool {
