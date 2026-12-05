@@ -349,6 +349,32 @@ func (k *knownHosts) check(hostname string, remote net.Addr, key ssh.PublicKey) 
 		return err
 	}
 	defer f.Close()
-	_, err = fmt.Fprintln(f, knownhosts.Line([]string{knownhosts.Normalize(hostname)}, key))
+	line := knownhosts.Line([]string{knownhosts.Normalize(hostname)}, key)
+	// A file whose last line has no line break (edited by hand, say) would
+	// get this line glued to that one, and then no longer parses: every
+	// connection after it fails.
+	if !endsWithNewline(k.path) {
+		line = "\n" + line
+	}
+	_, err = fmt.Fprintln(f, line)
 	return err
+}
+
+// endsWithNewline reports whether the file at path is empty (or can't be
+// read) or ends with a line break.
+func endsWithNewline(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return true
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || st.Size() == 0 {
+		return true
+	}
+	var last [1]byte
+	if _, err := f.ReadAt(last[:], st.Size()-1); err != nil {
+		return true
+	}
+	return last[0] == '\n'
 }
