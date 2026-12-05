@@ -175,3 +175,35 @@ func TestTelnetAutoLoginKoreanPromptInEUCKR(t *testing.T) {
 		b.Close()
 	}
 }
+
+// A server that sends option requests and never reads the answers held Read
+// in its reply for ever, and with it everything that writes: even KeepAlive,
+// whose deadline only starts once it has the write lock.
+func TestTelnetServerThatNeverReadsReplies(t *testing.T) {
+	orig := replyTimeout
+	replyTimeout = 200 * time.Millisecond
+	defer func() { replyTimeout = orig }()
+
+	ts, server := newPipeTelnet("", "")
+	defer server.Close()
+	go func() { _, _ = server.Write([]byte{tnIAC, tnDO, 99, tnIAC, tnDO, 98}) }() // never reads
+
+	read := make(chan error, 1)
+	go func() {
+		_, err := ts.Read(make([]byte, 64))
+		read <- err
+	}()
+	time.Sleep(50 * time.Millisecond) // Read is in its first reply now
+	alive := make(chan error, 1)
+	go func() { alive <- ts.KeepAlive() }()
+	for name, c := range map[string]chan error{"Read": read, "KeepAlive": alive} {
+		select {
+		case err := <-c:
+			if err == nil {
+				t.Errorf("%s succeeded on a server that reads nothing", name)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s still blocked", name)
+		}
+	}
+}

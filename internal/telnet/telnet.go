@@ -149,7 +149,9 @@ func (t *Session) setBinary(on bool) {
 	t.wmu.Unlock()
 }
 
-func (t *Session) sendNAWS() error {
+func (t *Session) sendNAWS() error { return t.rawWrite(t.nawsMessage()) }
+
+func (t *Session) nawsMessage() []byte {
 	t.wmu.Lock()
 	cols, rows := t.cols, t.rows
 	t.wmu.Unlock()
@@ -165,8 +167,7 @@ func (t *Session) sendNAWS() error {
 			msg = append(msg, tnIAC)
 		}
 	}
-	msg = append(msg, tnIAC, tnSE)
-	return t.rawWrite(msg)
+	return append(msg, tnIAC, tnSE)
 }
 
 // Read returns terminal data with telnet negotiation stripped out.
@@ -255,8 +256,29 @@ func (t *Session) sbOverflow() {
 	}
 }
 
+// replyTimeout is how long an answer to the server's negotiation may take to
+// leave (a variable for the tests).
+var replyTimeout = terminal.KeepAliveTimeout
+
+// reply writes an answer to the server's negotiation. It is written from
+// inside Read: a server that sends requests without reading the answers
+// filled the socket and held Read, and with it the write lock, for ever, so
+// typing, Resize and even KeepAlive (whose own deadline starts after the
+// lock) hung too. Such a connection is closed instead; half an answer on
+// the wire would garble what follows anyway.
+func (t *Session) reply(p []byte) {
+	t.wmu.Lock()
+	defer t.wmu.Unlock()
+	_ = t.conn.SetWriteDeadline(time.Now().Add(replyTimeout))
+	_, err := t.conn.Write(p)
+	_ = t.conn.SetWriteDeadline(time.Time{})
+	if err != nil {
+		_ = t.conn.Close()
+	}
+}
+
 func (t *Session) negotiate(cmd, opt byte) {
-	reply := func(c byte) { _ = t.rawWrite([]byte{tnIAC, c, opt}) }
+	reply := func(c byte) { t.reply([]byte{tnIAC, c, opt}) }
 	switch cmd {
 	case tnDO:
 		switch opt {
@@ -265,7 +287,7 @@ func (t *Session) negotiate(cmd, opt byte) {
 			t.wmu.Lock()
 			t.naws = true
 			t.wmu.Unlock()
-			_ = t.sendNAWS()
+			t.reply(t.nawsMessage())
 		case optTType, optSGA, optBinary:
 			reply(tnWILL)
 			if opt == optBinary {
@@ -295,7 +317,7 @@ func (t *Session) subnegotiate(sb []byte) {
 	if len(sb) >= 2 && sb[0] == optTType && sb[1] == ttypeSEND {
 		msg := append([]byte{tnIAC, tnSB, optTType, ttypeIS}, terminalType...)
 		msg = append(msg, tnIAC, tnSE)
-		_ = t.rawWrite(msg)
+		t.reply(msg)
 	}
 }
 
