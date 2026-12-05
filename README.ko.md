@@ -343,7 +343,7 @@ npm run test:e2e
 | `internal/terminal/` | 모든 연결이 함께 쓰는 것: `Session`, 접속 요청, 입력 요청, 비표준 포트의 프로토콜 자동 판별(`detect.go`) |
 | `internal/sshconn/` · `internal/telnet/` · `internal/serial/` · `internal/localshell/` | 연결 종류: SSH(인증, known hosts, 점프 호스트 `sshjump.go`, `~/.ssh/config`), Telnet, 시리얼 포트(Windows: COM 포트 · Linux: termios), 로컬 셸(Windows: cmd · PowerShell · WSL을 ConPTY로, Linux: bash · zsh 등을 PTY로) |
 | `internal/transfer/` | 파일 전송: 공통 계층(RemoteFS)과 SFTP · SCP · FTP, 진행률, Zmodem 프로토콜 |
-| `internal/store/` · `internal/config/` · `internal/secret/` | 최근 접속 기록, 저장한 세션과 서버별 설정(색 테마·포트 포워딩), 세션 가져오기·내보내기와 PuTTY 세션. 사용자 설정(`settings.json`). 비밀번호 암호화(Windows DPAPI, Linux 키링의 키로 AES-GCM) |
+| `internal/store/` · `internal/config/` · `internal/secret/` · `internal/datafile/` | 최근 접속 기록, 저장한 세션과 서버별 설정(색 테마·포트 포워딩), 세션 가져오기·내보내기와 PuTTY 세션. 사용자 설정(`settings.json`). 비밀번호 암호화(Windows DPAPI, Linux 키링의 키로 AES-GCM). 이 파일들을 한 번에 바꿔 쓰고, 읽을 수 없는 파일은 덮어쓰지 않고 사본(`.broken-날짜`)을 남김 |
 | `internal/luahost/` | Lua 스크립트: 별도 프로세스의 실행기와 메모리 제한(Windows Job Object, Linux는 `/proc` 감시) |
 | `internal/sessionlog/` · `internal/codec/` · `internal/i18n/` · `internal/update/` · `internal/dbg/` · `internal/version/` | 세션 로그, UTF-8 ↔ CP949 변환, Go 쪽 영어 문구, 업데이트 확인, 디버그 로그, 버전 번호 |
 | `internal/osutil/` | OS별 보조 기능: 폴더·URL 열기, 창 없는 프로그램의 콘솔, 대화상자를 앞으로 가져오기, 창 크기·위치 저장과 복원(Win32 WINDOWPLACEMENT) |

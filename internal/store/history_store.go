@@ -5,10 +5,12 @@ package store
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
 
+	"choboterm/internal/datafile"
 	"choboterm/internal/secret"
 )
 
@@ -68,20 +70,31 @@ func LoadHistory() []HostEntry {
 	return list
 }
 
+// readHistory is the file for showing: what can't be read shows as nothing.
 func readHistory() []storedEntry {
+	list, _ := readHistoryForUpdate()
+	return list
+}
+
+// readHistoryForUpdate is the file to change and write back (see
+// readSessionsForUpdate: the same rules, as it holds the saved passwords).
+func readHistoryForUpdate() ([]storedEntry, error) {
 	p, err := HistoryFile()
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	data, err := os.ReadFile(p)
-	if err != nil {
-		return nil
+	data, err := datafile.Read(p)
+	if err != nil || data == nil {
+		return nil, err
 	}
 	var list []storedEntry
-	if json.Unmarshal(data, &list) != nil {
-		return nil
+	if err := json.Unmarshal(data, &list); err != nil {
+		if _, kerr := datafile.KeepBroken(p, data); kerr != nil {
+			return nil, fmt.Errorf("%s: %w", filepath.Base(p), err)
+		}
+		return nil, nil
 	}
-	return list
+	return list, nil
 }
 
 func encryptPass(pass string) string {
@@ -117,7 +130,10 @@ func AddHistory(e HostEntry, pass *string) error {
 	historyMu.Lock()
 	defer historyMu.Unlock()
 
-	old := readHistory()
+	old, err := readHistoryForUpdate()
+	if err != nil {
+		return err
+	}
 	entry := storedEntry{Host: e.Host, Port: e.Port, Login: e.Login, Encoding: e.Encoding, Jump: e.Jump}
 	for _, h := range old {
 		if h.Host == e.Host && h.Port == e.Port {
@@ -148,14 +164,11 @@ func writeHistory(list []storedEntry) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		return err
-	}
 	data, err := json.MarshalIndent(list, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(p, data, 0o600)
+	return datafile.Write(p, data)
 }
 
 // HistoryEntry returns what is saved for host:port.

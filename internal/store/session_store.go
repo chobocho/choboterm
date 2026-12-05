@@ -5,11 +5,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"os"
+	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+
+	"choboterm/internal/datafile"
 )
 
 // SavedSession is a connection the user saved by name, shown in groups at
@@ -75,18 +77,32 @@ var SessionsFile = func() (string, error) {
 	return filepath.Join(filepath.Dir(p), "sessions.json"), nil
 }
 
+// readSessions is the file for showing: what can't be read shows as nothing.
 func readSessions() sessionsDoc {
+	doc, _ := readSessionsForUpdate()
+	return doc
+}
+
+// readSessionsForUpdate is the file to change and write back. A file that
+// can't be read is an error (writing would replace sessions nobody saw); one
+// that can't be understood is first kept as a copy (see datafile.KeepBroken).
+func readSessionsForUpdate() (sessionsDoc, error) {
 	var doc sessionsDoc
 	p, err := SessionsFile()
 	if err != nil {
-		return doc
+		return doc, err
 	}
-	data, err := os.ReadFile(p)
-	if err != nil {
-		return doc
+	data, err := datafile.Read(p)
+	if err != nil || data == nil {
+		return doc, err
 	}
-	_ = json.Unmarshal(data, &doc)
-	return doc
+	if err := json.Unmarshal(data, &doc); err != nil {
+		if _, kerr := datafile.KeepBroken(p, data); kerr != nil {
+			return sessionsDoc{}, fmt.Errorf("%s: %w", filepath.Base(p), err)
+		}
+		return sessionsDoc{}, nil
+	}
+	return doc, nil
 }
 
 func writeSessions(doc sessionsDoc) error {
@@ -109,27 +125,17 @@ func writeSessions(doc sessionsDoc) error {
 
 // writeFileAtomic replaces p in one step, so another choboterm reading it
 // never sees half a file.
-func writeFileAtomic(p string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		return err
-	}
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, p); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	return nil
-}
+func writeFileAtomic(p string, data []byte) error { return datafile.Write(p, data) }
 
 // updateSessions reads the file, lets change edit it and writes it back,
 // all under the lock (the file is re-read so other windows' edits are kept).
 func updateSessions(change func(*sessionsDoc) error) error {
 	sessionsMu.Lock()
 	defer sessionsMu.Unlock()
-	doc := readSessions()
+	doc, err := readSessionsForUpdate()
+	if err != nil {
+		return err
+	}
 	if err := change(&doc); err != nil {
 		return err
 	}

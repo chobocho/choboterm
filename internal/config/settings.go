@@ -4,12 +4,12 @@ package config
 import (
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
-
 	"time"
+
+	"choboterm/internal/datafile"
 )
 
 // Settings are the user preferences kept in %AppData%\choboterm\settings.json.
@@ -156,46 +156,70 @@ func Load() Settings {
 // yet: the Linux window starts with the desktop's terminal font size.
 var FirstRun func(*Settings)
 
+// readSettings is the file for use: what can't be read gives the defaults.
 func readSettings() Settings {
-	s := Default()
+	s, _, _ := readSettingsForUpdate()
+	return s
+}
+
+// readSettingsForUpdate also returns the file's bytes when they can't be
+// understood at all (broken != nil), and an error when the file is there
+// but can't be read: Update must not write defaults over either unseen.
+func readSettingsForUpdate() (s Settings, broken []byte, err error) {
+	s = Default()
 	p, err := File()
 	if err != nil {
-		return s
+		return s, nil, err
 	}
-	data, err := os.ReadFile(p)
+	data, err := datafile.Read(p)
 	if err != nil {
-		if FirstRun != nil && errors.Is(err, fs.ErrNotExist) {
+		return s, nil, err
+	}
+	if data == nil {
+		if FirstRun != nil {
 			FirstRun(&s)
 		}
-		return s
+		return s, nil, nil
 	}
-	if json.Unmarshal(data, &s) != nil {
-		return Default()
+	if err := json.Unmarshal(data, &s); err != nil {
+		// One value of the wrong type ("fontSize": "18" from a hand edit)
+		// leaves that field alone and still fills in the rest; only a file
+		// that isn't JSON at all is given up on.
+		var typeErr *json.UnmarshalTypeError
+		if !errors.As(err, &typeErr) {
+			return Default(), data, nil
+		}
 	}
 	if s.Macros == nil {
 		s.Macros = []Macro{} // the page expects a list, not null
 	}
-	return s
+	return s, nil, nil
 }
 
 // Update applies change to the stored settings and writes them back.
 func Update(change func(*Settings)) error {
 	settingsMu.Lock()
 	defer settingsMu.Unlock()
-	s := readSettings()
-	change(&s)
+	s, broken, err := readSettingsForUpdate()
+	if err != nil {
+		return err
+	}
 	p, err := File()
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		return err
+	if broken != nil {
+		// Keep what was there (the user's macros may still be in it).
+		if _, err := datafile.KeepBroken(p, broken); err != nil {
+			return err
+		}
 	}
+	change(&s)
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(p, data, 0o600)
+	return datafile.Write(p, data)
 }
 
 // UpdateState is what the Go side remembers between checks.
