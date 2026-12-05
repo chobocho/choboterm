@@ -122,6 +122,27 @@ type zmHeader struct {
 func (h zmHeader) pos() int64 { return int64(binary.LittleEndian.Uint32(h.data[:])) }
 func (h zmHeader) f0() byte   { return h.data[3] }
 
+// Positions are 32 bits on the wire: past 4 GiB only the low bits arrive.
+// Compared with the real offset they never matched again, so a download
+// over 4 GiB failed at its end and the file was removed.
+
+// at reports whether the header's position is offset, as far as 32 bits say.
+func (h zmHeader) at(offset int64) bool { return uint32(h.pos()) == uint32(offset) }
+
+// posNear is the full position the header means: the one with its 32 bits
+// that is nearest to around (where the transfer is now).
+func (h zmHeader) posNear(around int64) int64 {
+	const wrap = int64(1) << 32
+	pos := around&^(wrap-1) | h.pos()
+	switch {
+	case pos-around > wrap/2 && pos >= wrap:
+		pos -= wrap
+	case around-pos > wrap/2:
+		pos += wrap
+	}
+	return pos
+}
+
 func posHeader(typ byte, pos int64) zmHeader {
 	h := zmHeader{typ: typ}
 	binary.LittleEndian.PutUint32(h.data[:], uint32(pos))
@@ -629,7 +650,7 @@ func (p *ZmodemPeer) receiveFile(name string, size int64, o ZmodemOptions) (stri
 
 		switch h.typ {
 		case zDATA:
-			if h.pos() != offset {
+			if !h.at(offset) {
 				if err := resync(); err != nil {
 					return "", err
 				}
@@ -667,7 +688,7 @@ func (p *ZmodemPeer) receiveFile(name string, size int64, o ZmodemOptions) (stri
 				}
 			}
 		case zEOF:
-			if h.pos() != offset {
+			if !h.at(offset) {
 				continue // stale EOF while data is still coming
 			}
 			done = true
@@ -914,7 +935,7 @@ func (p *ZmodemPeer) streamFile(f *os.File, pos, size int64, use32 bool, window 
 			if retries++; retries > zmRetries {
 				return errZmBadPacket
 			}
-			pos = min(h.pos(), size)
+			pos = min(h.posNear(pos), size)
 			acked = pos
 			if err := next(); err != nil {
 				return err

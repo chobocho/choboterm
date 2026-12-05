@@ -48,3 +48,27 @@ func TestZmodemSendAnswersZCRCTwice(t *testing.T) {
 		t.Fatalf("ZCRC answers %08x %08x, want %08x both times", got[0], got[1], want)
 	}
 }
+
+// Positions past 4 GiB arrive as their low 32 bits.
+func TestZmodemPositionsPast4GiB(t *testing.T) {
+	const gib = int64(1) << 30
+	for _, offset := range []int64{0, 16384, 4*gib - 1, 4*gib + 16384, 9*gib + 5} {
+		h := posHeader(zDATA, offset)
+		if !h.at(offset) {
+			t.Errorf("header for %d isn't at %d", offset, offset)
+		}
+		if h.at(offset + 1024) {
+			t.Errorf("header for %d is at %d", offset, offset+1024)
+		}
+		// A ZRPOS a little behind or ahead of where the sender is.
+		for _, around := range []int64{offset, offset + 64*1024, offset + gib, max(0, offset-gib)} {
+			if got := h.posNear(around); got != offset {
+				t.Errorf("posNear(%d) for %d = %d", around, offset, got)
+			}
+		}
+	}
+	// Just over the 4 GiB line, asked to go back before it.
+	if got := posHeader(zRPOS, 4*gib-4096).posNear(4*gib + 8192); got != 4*gib-4096 {
+		t.Errorf("back across 4 GiB: %d", got)
+	}
+}
