@@ -5,6 +5,19 @@
 <h1>choboterm 작업 기록</h1>
 <p>이전 기록: <a href="history_20261205_141421.html">history_20261205_141421.html</a></p>
 
+<h2>[2026-12-05 15:20] 리뷰 8~16번 수정 (같은 브랜치, 커밋 10개 추가, 푸시 안 함)</h2>
+<ul>
+  <li>8 설정 덮어쓰기: 페이지가 바꾼 것만 저장 시점의 설정에 적용해 저장(settings.ts). 매크로 창은 열 때 저장된 매크로를 다시 읽음. e2e/settings.spec.ts 추가(수정 전 실패 확인)</li>
+  <li>9 ZMODEM 4GiB: 위치를 32비트로 비교. 4.1GB 실제 수신에서 파일이 저장됨(그 테스트는 ZFIN을 안 보내 끝에서 시간 초과로 끝나며, 크기 때문에 스위트에는 넣지 않음)</li>
+  <li>10 debug.log: --lua-host 자식은 로그를 열지 않음(headless 서버로 재확인)</li>
+  <li>11 SSH: 서버가 호스트 키를 보내기 전까지 10초 동안 조용하면 끊음. 그 뒤(키 확인 · 비밀번호 · 보안 키 터치)는 감시하지 않음</li>
+  <li>12 Telnet: 서브협상 1KiB 제한, EUC-KR 한글 프롬프트 자동 로그인</li>
+  <li>13 EUC-KR 디코딩 버퍼 3배, 14 ZCRC를 매번 파일 처음부터 계산</li>
+  <li>15 화면: 단어 선택 정규식, 포트 포워딩 복사(HTTP), 메모 토스트 영어 3개 — 빌드만 확인, 브라우저에서 직접 써 보지는 않음</li>
+  <li>16 TestEveryMethodWithoutWindow가 USERPROFILE도 임시 폴더로 바꿈</li>
+  <li>마지막에 go test ./... 전체와 E2E 전체는 다시 돌리지 못함(패키지별 테스트와 settings · shortcuts · memo 스펙은 통과). 남은 것: 리뷰의 "다시 돌리지 않은 것" 목록</li>
+</ul>
+
 <h2>[2026-12-05 14:35] 리뷰 1~7번 수정 (브랜치 fix/review-hardening, 커밋 7개, 푸시 안 함)</h2>
 <ul>
   <li>폴더 다운로드: 서버가 준 이름을 transfer.LocalName으로 한 경로 요소로 바꿔 고른 폴더 밖에 쓰지 않음(구분자, Windows에서는 <code>:</code> 등도 <code>_</code>로). 원격 경로는 그대로라 파일은 받아짐</li>
