@@ -16,7 +16,12 @@ import (
 // every bound method is called here from a web page, with zero arguments,
 // on an App that has no Wails context.
 func TestEveryMethodWithoutWindow(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	// StartLog writes below the home folder (Documents/choboterm/logs), which
+	// is %USERPROFILE% on Windows: with HOME alone every run left two empty
+	// logs in the developer's real Documents.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	// Hide docker and podman: this test is about the Wails runtime, not the
 	// engine. The Windows CI runner has docker installed, and "docker version"
 	// there sometimes takes longer than the watchdog below, failing at random.
