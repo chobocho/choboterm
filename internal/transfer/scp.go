@@ -115,6 +115,29 @@ func parseLsLine(line string, now time.Time) (FileEntry, bool) {
 	return e, true
 }
 
+// scpMaxLine is the longest status or header line scp may send: a mode, a
+// size and a file name, or an error message.
+const scpMaxLine = 8 << 10
+
+// readSCPLine reads one line of the scp protocol. The server decides where
+// it ends, so one without an end isn't buffered for ever.
+func readSCPLine(r *bufio.Reader) (string, error) {
+	var line []byte
+	for {
+		b, err := r.ReadByte()
+		if err != nil {
+			return string(line), err
+		}
+		line = append(line, b)
+		if b == '\n' {
+			return string(line), nil
+		}
+		if len(line) > scpMaxLine {
+			return "", errors.New("scp 응답이 너무 깁니다")
+		}
+	}
+}
+
 // readSCPAck reads one scp status: 0 = ok, 1 = warning, 2 = fatal (followed by a message line).
 func (s *scpFS) readSCPAck(r *bufio.Reader) error {
 	b, err := r.ReadByte()
@@ -124,7 +147,10 @@ func (s *scpFS) readSCPAck(r *bufio.Reader) error {
 	if b == 0 {
 		return nil
 	}
-	msg, _ := r.ReadString('\n')
+	msg, err := readSCPLine(r)
+	if err != nil && msg == "" {
+		return err
+	}
 	msg = strings.TrimSpace(s.names.DecodeString(msg))
 	if msg == "" {
 		msg = fmt.Sprintf("scp 오류 (%d)", b)
@@ -154,7 +180,7 @@ func (s *scpFS) Download(remotePath string, w io.Writer) error {
 	if _, err := stdin.Write([]byte{0}); err != nil {
 		return err
 	}
-	header, err := r.ReadString('\n')
+	header, err := readSCPLine(r)
 	if err != nil {
 		return err
 	}
