@@ -3,6 +3,7 @@ package codec
 import (
 	"bytes"
 	"testing"
+	"unicode/utf8"
 )
 
 // "한글 ─│" in CP949.
@@ -46,5 +47,17 @@ func TestCodecUTF8Passthrough(t *testing.T) {
 	in := []byte("한글\x1b[0m")
 	if got := c.Decode(in); !bytes.Equal(got, in) {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// Many bytes that aren't EUC-KR (binary output, UTF-8 text on an EUC-KR tab)
+// overflowed the output buffer, and the Korean after them in the same chunk
+// went out as raw bytes.
+func TestCodecDecodeAfterManyBadBytes(t *testing.T) {
+	c := New(EUCKR)
+	in := append(bytes.Repeat([]byte{0xff}, 4096), c.Encode("한글 테스트")...)
+	out := c.Decode(in)
+	if !bytes.HasSuffix(out, []byte("한글 테스트")) || !utf8.Valid(out) {
+		t.Fatalf("tail % x", out[len(out)-16:])
 	}
 }

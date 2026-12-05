@@ -64,7 +64,10 @@ func (c *Codec) Decode(b []byte) []byte {
 		return b
 	}
 	src := append(c.carry, b...)
-	dst := make([]byte, len(src)*2+16)
+	// Three bytes for each byte in: a byte that isn't EUC-KR becomes U+FFFD
+	// (three bytes). With less room the decoder stopped part way, and the
+	// rest of the chunk went out undecoded.
+	dst := make([]byte, len(src)*3+16)
 	nDst, nSrc, _ := c.dec.Transform(dst, src, false)
 	c.carry = append([]byte(nil), src[nSrc:]...)
 	if len(c.carry) > 4 {
