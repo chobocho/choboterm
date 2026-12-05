@@ -3,7 +3,7 @@
 
 import {ForwardAdd, ForwardList, ForwardRemove} from '../wailsjs/go/app/App';
 import {app, store, terminal} from '../wailsjs/go/models';
-import {EventsOn} from '../wailsjs/runtime/runtime';
+import {ClipboardSetText, EventsOn} from '../wailsjs/runtime/runtime';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -187,7 +187,9 @@ $<HTMLButtonElement>('pfAdd').addEventListener('click', add);
 delBtn.addEventListener('click', remove);
 $<HTMLButtonElement>('pfClose').addEventListener('click', closeForwards);
 $<HTMLButtonElement>('pfCopy').addEventListener('click', () => {
-    if (cmd.value) navigator.clipboard.writeText(cmd.value).catch(e => (error.textContent = String(e)));
+    // Through the runtime: navigator.clipboard doesn't exist in a browser on
+    // another PC over plain HTTP, where the web server's shim has a fallback.
+    if (cmd.value) ClipboardSetText(cmd.value).catch(e => (error.textContent = String(e)));
 });
 $<HTMLButtonElement>('pfX').addEventListener('click', closeForwards);
 for (const el of [bindPort, port]) {

@@ -23,7 +23,7 @@ export function selectTouchWord(t: Tab, col: number, row: number): {start: numbe
         const cell = line.getCell(x);
         if (!cell) return false;
         const chars = cell.getChars();
-        return cell.getWidth() === 0 || (chars !== '' && !/^\\s+$/u.test(chars));
+        return cell.getWidth() === 0 || (chars !== '' && !/^\s+$/u.test(chars));
     };
     // A wide character's second cell has no chars of its own.
     if (!isWordCell(col) && col > 0 && line.getCell(col)?.getWidth() === 0) col--;
