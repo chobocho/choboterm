@@ -5,6 +5,12 @@
 <h1>choboterm 작업 기록</h1>
 <p>이전 기록: <a href="history_20261205_141421.html">history_20261205_141421.html</a></p>
 
+<h2>[2026-12-05 19:40] 버전 0.2.36 (리뷰 수정 릴리스)</h2>
+<ul>
+  <li>리뷰 수정 25개 커밋을 main에 fast-forward 머지 · 푸시(a145d2e), fix/review-hardening 브랜치 삭제. CI 통과(Windows · Ubuntu 테스트, Linux E2E 17개, Go 1.26.11)</li>
+  <li>버전을 0.2.35에서 0.2.36으로 올림: version.go, wails.json, README 둘, release.yml 주석, architecture SVG 둘. 소스에 0.2.35가 남지 않았는지 grep으로 확인, go vet · go test ./... 통과</li>
+</ul>
+
 <h2>[2026-12-05 16:40] 리뷰의 남은 다섯 항목 수정 (같은 브랜치, 푸시 안 함)</h2>
 <ul>
   <li>먼저 8~16번 뒤에 못 돌린 전체 검사를 돌림: go vet · go test ./... 통과, E2E 79개 통과. 처음에 serial 테스트와 menu 스펙이 실행 파일을 띄우다 "Access is denied"로 실패했으나 따로 다시 돌리면 통과(원인은 확인 안 함)</li>
