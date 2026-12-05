@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -88,8 +89,9 @@ func CloseClients(cs []*ssh.Client) {
 // hostKeyConfirmer asks the user to trust an unknown host key.
 type hostKeyConfirmer func(host, fingerprint string) bool
 
-// sshTimeout bounds connecting and logging in to one SSH server.
-const sshTimeout = 10 * time.Second
+// sshTimeout bounds connecting to one SSH server and the start of its
+// handshake, up to the host key (a variable for the tests).
+var sshTimeout = 10 * time.Second
 
 // sshLogin connects to addr and logs in, checking the host key against
 // known_hosts. conn is an already connected socket (protocol detection, or a
@@ -105,13 +107,17 @@ func sshLogin(addr, login, pass string, confirm hostKeyConfirmer, ask terminal.A
 		return nil, err
 	}
 
+	watch := &handshakeWatch{}
 	auth := newSSHAuth(pass, keys, ask)
 	defer auth.Close()
 	cfg := &ssh.ClientConfig{
-		User:            login,
-		Auth:            auth.methods,
-		HostKeyCallback: kh.check,
-		Timeout:         sshTimeout,
+		User: login,
+		Auth: auth.methods,
+		HostKeyCallback: func(hostname string, remote net.Addr, key ssh.PublicKey) error {
+			watch.stop() // the server answered; from here the user may be asked
+			return kh.check(hostname, remote, key)
+		},
+		Timeout: sshTimeout,
 	}
 	if conn == nil {
 		if conn, err = net.DialTimeout("tcp", addr, cfg.Timeout); err != nil {
@@ -127,15 +133,53 @@ func sshLogin(addr, login, pass string, confirm hostKeyConfirmer, ask terminal.A
 	if legacy {
 		cfg.Config = legacyConfig()
 	}
+	watch.start(conn)
 	c, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
-	if err != nil {
+	if silent := watch.stop(); err != nil {
 		conn.Close()
+		if silent {
+			return nil, fmt.Errorf("SSH 접속 실패: 서버가 %d초 동안 응답하지 않습니다", int(sshTimeout/time.Second))
+		}
 		if le := legacyNeeded(err, host, port); le != nil && !legacy {
 			return nil, le
 		}
 		return nil, fmt.Errorf("SSH 접속 실패: %w", err)
 	}
 	return ssh.NewClient(c, chans, reqs), nil
+}
+
+// handshakeWatch closes a connection whose server stays silent at the start
+// of the SSH handshake. ClientConfig.Timeout only bounds dialing: a server
+// (or anything on the port) that accepts and then says nothing held Dial for
+// ever. It watches up to the host key only: after that the user may be asked
+// things (an unknown key, a password, a touch of a security key), and how
+// long those take is theirs. A timer rather than a deadline, as a channel
+// through a jump host has no deadlines.
+type handshakeWatch struct {
+	mu    sync.Mutex
+	timer *time.Timer
+	fired bool
+}
+
+func (w *handshakeWatch) start(conn net.Conn) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.timer = time.AfterFunc(sshTimeout, func() {
+		w.mu.Lock()
+		w.fired = true
+		w.mu.Unlock()
+		_ = conn.Close()
+	})
+}
+
+// stop ends the watch and reports whether it closed the connection.
+func (w *handshakeWatch) stop() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.timer != nil {
+		w.timer.Stop()
+	}
+	return w.fired
 }
 
 // LegacyAllowed reports whether old algorithms with known weaknesses

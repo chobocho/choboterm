@@ -67,6 +67,7 @@
   "SSH 점프 호스트 (선택) 예: user@bastion": "SSH jump host (optional), e.g. user@bastion",
   "SSH 점프 호스트(ProxyJump). 여러 개는 쉼표로: a,b:2222": "SSH jump hosts (ProxyJump). Several separated by commas: a,b:2222",
   "SSH 접속 실패: {}": "SSH connection failed: {}",
+  "SSH 접속 실패: 서버가 {}초 동안 응답하지 않습니다": "SSH connection failed: the server did not answer for {} seconds",
   "SSH 접속에는 Login이 필요합니다": "SSH needs a Login",
   "SSH 키 암호": "SSH key passphrase",
   "Solarized Light (밝은 배경)": "Solarized Light (light background)",
