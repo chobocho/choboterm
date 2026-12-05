@@ -22,7 +22,7 @@ func TestCheckUpdateOffByDefault(t *testing.T) {
 	}
 	// The button asks even when the check at start is off.
 	info, err = a.CheckUpdate(true)
-	if err != nil || !info.Checked || !info.Newer || info.Latest != "99.0.0" || info.URL != "https://example.com/rel" {
+	if err != nil || !info.Checked || !info.Newer || info.Latest != "99.0.0" || info.URL != "https://github.com/chobocho/choboterm/releases/tag/v99.0.0" {
 		t.Fatalf("manual check: %+v %v", info, err)
 	}
 }
@@ -71,7 +71,7 @@ func fakeGitHub(t *testing.T, tag string) *atomic.Int32 {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
-		_, _ = w.Write([]byte(`{"tag_name":"` + tag + `","html_url":"https://example.com/rel"}`))
+		_, _ = w.Write([]byte(`{"tag_name":"` + tag + `","html_url":"https://github.com/chobocho/choboterm/releases/tag/v99.0.0"}`))
 	}))
 	t.Cleanup(srv.Close)
 	orig := update.LatestReleaseURL
