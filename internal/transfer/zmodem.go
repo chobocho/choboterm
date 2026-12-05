@@ -806,8 +806,10 @@ func (p *ZmodemPeer) sendFile(local string, use32 bool, window int64, filesLeft 
 			return size, nil
 		case zCRC:
 			// Receiver asks for the file CRC (to decide on resuming).
+			// From the start each time: a second ZCRC after reading f to its
+			// end would get the CRC of nothing.
 			crc := crc32.NewIEEE()
-			if _, err := io.Copy(crc, f); err != nil {
+			if _, err := io.Copy(crc, io.NewSectionReader(f, 0, size)); err != nil {
 				return 0, err
 			}
 			if err := p.sendHex(posHeader(zCRC, int64(crc.Sum32()))); err != nil {
