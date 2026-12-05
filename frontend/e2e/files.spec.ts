@@ -105,3 +105,21 @@ test('bookmarks are kept per server for its other tabs and the next connection',
     await expect(app.page.locator('#fPath')).toHaveValue('/var/log');
     await expect(app.page.locator('#fStar')).toHaveText('★');
 });
+
+test('the path box waits for the listing in progress', async ({app, ftp}) => {
+    const input = app.page.locator('#fPath');
+    await openFtp(app, ftp);
+    ftp.listDelay = 1500;
+    ftp.listed = [];
+    await input.fill('/var');
+    await input.press('Enter');
+    // Enter again while /var is still being listed: a second listing over the
+    // first one, whose end also made the window look idle in the middle of it.
+    await input.fill('/home');
+    await input.press('Enter');
+    await expect(app.page.locator('#fRefresh')).toBeEnabled({timeout: 10_000});
+    await expect(input).toHaveValue('/var');
+    await app.page.waitForTimeout(2000);
+    expect(ftp.listed).toEqual(['/var']);
+    await expect(input).toHaveValue('/var');
+});

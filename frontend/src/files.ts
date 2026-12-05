@@ -721,6 +721,10 @@ $<HTMLButtonElement>('filesX').addEventListener('click', () => closeFiles());
 pathInput.addEventListener('keydown', ev => {
     if (ev.key === 'Enter' && current) {
         ev.preventDefault();
+        // Not over a listing or a transfer in progress: its end would make
+        // the window look idle while the other still runs. The typed path
+        // stays for another Enter.
+        if (current.busy) return ev.stopPropagation();
         load(current, pathInput.value.trim() || '/');
         panel.focus();
     }

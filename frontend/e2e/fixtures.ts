@@ -120,6 +120,10 @@ export class FakeFtpServer {
     port = 0;
     /** The folder PWD reports right after login. */
     home = '/home/e2e';
+    /** How long a listing takes to start, in ms. */
+    listDelay = 0;
+    /** The folders listed so far, in order. */
+    listed: string[] = [];
     /** Folder -> its subfolders. Every folder in a path must be listed. */
     tree: Record<string, string[]> = {
         '/': ['home', 'var'],
@@ -193,12 +197,13 @@ export class FakeFtpServer {
                             reply('550 No such directory');
                             break;
                         }
+                        this.listed.push(dir);
                         reply('150 Here it comes');
-                        conn.then(c => {
+                        conn.then(c => setTimeout(() => {
                             const lines = subs.map(n => `type=dir;modify=20261018120000; ${n}\r\n`).join('') +
                                 'type=file;size=5;modify=20261018120000; readme.txt\r\n';
                             c.end(lines, () => reply('226 Done'));
-                        });
+                        }, this.listDelay));
                         break;
                     }
                     case 'QUIT':
