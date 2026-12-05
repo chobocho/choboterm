@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>choboterm 작업 기록</title></head>
+<body>
+<h1>choboterm 작업 기록</h1>
+<p>이전 기록: <a href="history_20261012_233456.html">history_20261012_233456.html</a></p>
+
+<h2>[2026-11-10 14:40] 버전 0.2.35 (웹 서버 탭 아이콘)</h2>
+<ul>
+  <li><b>기획:</b> favicon 추가와 그 정리(ETag 재검증)를 릴리스하려고 버전을 0.2.34에서 0.2.35로 올림. main에 푸시되면 release 워크플로가 태그와 릴리스를 만듦</li>
+  <li><b>TC:</b> 새 테스트 없음(버전 표기만 변경). 소스에 0.2.34가 남지 않았는지 grep으로 확인</li>
+  <li><b>개발:</b> <code>internal/version/version.go</code>, <code>wails.json</code>, <code>README.md</code>, <code>README.ko.md</code>, <code>.github/workflows/release.yml</code>, <code>docs/architecture.svg</code>, <code>docs/architecture_en.svg</code></li>
+  <li><b>검증:</b> <code>go vet ./...</code> 경고 없음, <code>go test ./...</code> 통과(root라 알려진 <code>TestSerialSessionPty</code>만 실패)</li>
+</ul>
+
+<h2>[2026-11-10 14:36] favicon.png을 make_icon.py가 함께 만들게 함</h2>
+<ul>
+  <li><b>기획:</b> 코드 리뷰 지적. <code>frontend/public/favicon.png</code>이 손으로 줄인 사본이라 앱 아이콘을 다시 만들면 탭 아이콘만 옛 그림으로 남음. 넷째 인자(선택)를 주면 64px 아이콘을 그 경로에 저장</li>
+  <li><b>TC:</b> 단위 테스트 없음(그림 생성 스크립트). 임시 폴더에 생성해 커밋된 파일과 비교, 인자 3개 호출도 확인</li>
+  <li><b>개발:</b> <code>tools/make_icon.py</code>, <code>README.md</code>, <code>README.ko.md</code></li>
+  <li><b>검증:</b> 생성한 <code>favicon.png</code> · <code>appicon.png</code>이 커밋된 파일과 바이트 단위로 같음(Pillow 13.0.0), 인자 3개 호출 정상</li>
+</ul>
+
+<h2>[2026-11-10 14:33] favicon 응답 정리 (ETag 재검증, 시작 시 한 번 읽기, GET/HEAD만)</h2>
+<ul>
+  <li><b>기획:</b> 코드 리뷰 지적. 토큰 없이 열린 경로가 요청마다 파일을 읽고 메서드를 가리지 않으며, <code>max-age=86400</code>만 있어 새 아이콘이 하루 늦게 보임</li>
+  <li><b>TC:</b> 정상: 로그인 전·후 200 · image/png, 같은 ETag면 304, HEAD. 경계: 다른 ETag는 200, POST/PUT/DELETE는 405, 아이콘 없는 dist는 로그인 전·후 404</li>
+  <li><b>개발:</b> <code>internal/web/server.go</code>, <code>internal/app/web_test.go</code></li>
+  <li><b>검증:</b> <code>go vet ./...</code> 경고 없음, <code>go test ./...</code> 통과(root라 알려진 <code>TestSerialSessionPty</code>만 실패)</li>
+</ul>
+
+<h2>2026-11-10 — 웹 서버 탭에 앱 아이콘(favicon)</h2>
+<ul>
+  <li>원인: <code>index.html</code>에 아이콘 링크가 없고, 웹 서버는 <code>/</code> 밖의 파일을 토큰 없이 주지 않아 <code>/favicon.ico</code>가 401(로그인 후엔 404)</li>
+  <li>수정: <code>frontend/public/favicon.png</code>(64px 앱 아이콘)를 dist에 그대로 넣고, <code>internal/web/server.go</code>가 <code>/favicon.png</code>·<code>/favicon.ico</code>를 토큰 없이 PNG로 줌. 로그인 페이지와 <code>frontend/index.html</code>에 <code>&lt;link rel="icon"&gt;</code></li>
+  <li>테스트: <code>TestWebFavicon</code>(토큰 없이 200 · image/png, 로그인 페이지에 아이콘 링크, 다른 파일은 여전히 401)</li>
+  <li>확인: <code>go vet ./...</code>, <code>go test ./...</code>(root로 돌려 알려진 <code>TestSerialSessionPty</code>만 실패), 프론트엔드 빌드, headless를 띄워 curl로 확인</li>
+</ul>
+
+<h2>2026-10-18 — 푸시 후 CI 실패 수정 (영어 환경에서 옛 SSH 알고리즘 테스트)</h2>
+<ul>
+  <li>증상: 푸시 후 CI(Windows · Ubuntu)와 release 워크플로의 <code>TestConnectAsksForLegacySSH</code> 실패. 러너가 영어 환경이라 질문이 영어로 번역되어 한국어 문구 비교가 맞지 않음. 이 PC는 한국어 Windows라 통과했음</li>
+  <li>재현: 테스트에서 설정 언어를 "en"으로 두자 CI와 같은 메시지로 실패. 수정: 다른 테스트(<code>app_sessionlog_test.go</code>)처럼 설정 언어를 "ko"로 고정</li>
+  <li>확인: <code>go test ./internal/app/</code> 통과. v0.2.33 릴리스는 자동 실행이 실패해 CI 통과 후 손으로 실행</li>
+</ul>
+
+<h2>2026-10-18 — V0.2.33: 버전 올림, 아키텍처 그림·README·소개 페이지 갱신</h2>
+<ul>
+  <li>버전 0.2.32 → 0.2.33: <code>version.go</code>, <code>wails.json</code>, README(한·영) 제목·릴리스 예시, <code>release.yml</code> 주석</li>
+  <li>아키텍처 SVG(한·영): 이번 버전 변경 = FTPS · 파일 창 즐겨찾기 · 옛 SSH 알고리즘 · ssh config Include. files.ts · sshconn · transfer에 NEW, 원격 서버에 FTPS(990), cat.ts의 NEW 해제. Edge로 그려 보고 넘치던 files.ts 줄과 (원래부터 넘치던) 한국어 cat.ts 줄을 줄임</li>
+  <li><code>docs/index.html</code>: 기능 목록에 FTPS · 옛 장비 SSH 알고리즘 추가, ssh config에 Include, 파일 창에 즐겨찾기, 단축키 표에 Ctrl+D · Ctrl+B · Ctrl+1~9 (한·영)</li>
+  <li>확인: <code>go vet ./...</code> · <code>go test ./...</code> 통과, 0.2.32 남은 곳 없음</li>
+</ul>
+
+<h2>2026-10-18 — ~/.ssh/config의 Include, 지원하지 않는 Match</h2>
+<ul>
+  <li>재현(실패하는 테스트 먼저): ① <code>Include</code>된 파일의 Host 이름이 ▼ 목록·별칭 인식에서 빠짐(<code>ConfigAliases</code>가 최상위 Host만 봄), Host 블록 안 Include의 값 미적용, 상대 경로를 실제 사용자 홈 기준으로만 찾음. ② <code>Match host a,b</code>의 쉼표 패턴 미적용. ③ <code>Match exec</code>·<code>Match user</code>·<code>Match final</code>처럼 라이브러리가 못 읽는 줄이 하나라도 있으면(포함 파일 포함) 파싱 오류로 config 전체가 조용히 무시됨</li>
+  <li>수정(<code>internal/sshconn/sshconfig.go</code>): 라이브러리에 넘기기 전에 Include를 그 자리에 펼침(~/.ssh 기준 상대 경로, <code>~/</code>, 따옴표, glob, 최대 16단계 — 자기 자신을 포함해도 멈추지 않음). 포함 파일의 Host/Match는 그 파일에서 끝나고 원래 블록이 이어짐(OpenSSH와 같음). <code>Match all</code>→<code>Host *</code>, <code>Match host a,b</code>→<code>Host a b</code>, 그 밖의 Match→아무 호스트에도 맞지 않는 <code>Host !*</code></li>
+  <li>테스트: <code>sshconfig_include_test.go</code> 2개(수정 전 실패 확인). 사용자 PC의 실제 config로 예전·새 방식의 이름과 HostName·User·Port·ProxyJump가 같음을 읽기만 하는 임시 테스트로 확인 후 삭제</li>
+  <li>확인: <code>go vet</code>·<code>go test ./...</code> 통과. README(한·영) 반영</li>
+</ul>
+
+<h2>2026-10-18 — 고양이 E2E 간헐 실패 수정, CI에 Linux E2E 추가</h2>
+<ul>
+  <li>재현: "걷던 고양이가 포인터 앞에서 기지개" 테스트가 병렬 4개로 16번 중 1번 실패(로그를 넣으면 32번 중 6번). 기대 stretch, 실제 sit:1</li>
+  <li>원인의 증거: 실패 때 기록된 프레임이 테스트가 진행시킨 가짜 시간 1.5초에 들어갈 수 없을 만큼 많음(걷기 27프레임 + 기지개 전체 + 다시 걷기). Playwright <code>clock.install()</code>은 멈추기 전까지 실제 시간을 따라 흐르고, 설치 전에 걸린 고양이 타이머는 실제 타이머로 남아 부하가 걸리면 테스트 단계 사이에 고양이가 혼자 움직였음</li>
+  <li>수정(<code>frontend/e2e/cat.spec.ts</code>): 시계를 페이지 로드 전에 설치하고, <code>observeMotion</code>에서 시계를 멈춰 <code>runFor</code>로만 진행. 확인: 기지개 테스트 64/64, 고양이 스펙 전체 3회(57개) 통과</li>
+  <li>CI(<code>.github/workflows/ci.yml</code>): Ubuntu 22.04 <code>e2e-linux</code> 작업 추가 — 셸이 필요 없는 스펙(<code>remote ime memo files</code>, 16개)을 러너의 Chrome으로 실행, 실패 시 trace를 아티팩트로 보관. 같은 명령을 로컬 Windows+Chrome에서 16개 통과 확인. Linux에서는 아직 실행해 보지 못함(WSL에 Go·Node·브라우저 없음) — 푸시 후 첫 CI에서 확인 필요</li>
+  <li>CLAUDE.md·E2E README에 반영</li>
+</ul>
+
+<h2>2026-10-18 — 옛 장비용 SSH 알고리즘 (서버별 허용)</h2>
+<ul>
+  <li>문제: Go SSH 기본값에 <code>diffie-hellman-group1-sha1</code>·<code>group-exchange-sha1</code> 키 교환과 <code>aes128-cbc</code>·<code>3des-cbc</code>·arcfour 암호화가 없어 오래된 스위치·공유기·임베디드 장비에 "no common algorithm"으로 접속 실패</li>
+  <li>수정: 협상 실패가 옛 알고리즘으로 풀리는 경우만 <code>sshconn.LegacyError</code>(서버·항목·옛 알고리즘 목록)로 돌려주고, 앱이 "이 서버에 한해 허용하고 접속할까요?"를 물어 예면 서버별 <code>servers[].legacySSH</code>에 저장 후 다시 접속. 다음부터 바로 접속. 허용해도 안전한 알고리즘을 먼저 제시. 점프 호스트도 같은 경로(오류가 %w로 감싸져 전달)</li>
+  <li><code>Connect</code>의 원격 접속 부분을 <code>connectRemote</code>로 분리(재시도용), 질문 창 공통 함수 <code>askYesNo</code> 사용</li>
+  <li>테스트: <code>ssh_legacy_test.go</code>(group1-sha1 / aes128-cbc / 3des-cbc 서버: 허용 전 LegacyError, 허용 후 접속 · 옛 알고리즘으로 안 풀리는 실패(group16-sha512 전용)는 묻지 않음 · 허용해도 안전한 것 우선), <code>app_legacy_test.go</code>(거절 시 실패·기억 안 함, 허용 시 접속·기억, 다음엔 묻지 않음), 번역 테스트. 실제 옛 장비로는 확인하지 못함(같은 x/crypto 구현의 테스트 서버로 확인)</li>
+  <li>확인: <code>go vet</code>·<code>go test ./...</code>·프런트엔드 빌드 통과</li>
+</ul>
+
+<h2>2026-10-18 — FTPS (FTP over TLS)</h2>
+<ul>
+  <li>FTP 접속 시 로그인 전에 <code>AUTH TLS</code>를 먼저 요청. 서버가 지원하면 명령·데이터 연결 모두 TLS(창 제목 <code>FTPS</code>), 거부하거나 TLS 핸드셰이크가 인증서 확인 전에 실패하면 예전처럼 일반 FTP. 포트 990은 implicit FTPS(되돌아가지 않음). 로그인 실패는 일반 FTP로 다시 시도하지 않음(비밀번호 평문 전송 방지)</li>
+  <li>시스템이 신뢰하지 않는 인증서(자체 서명·만료·이름 다름)는 이유·발급 대상·발급자·유효 기간·SHA256 지문을 보여 주고 질문(창: 메시지 상자, 브라우저: 페이지 안 질문). 신뢰하면 서버별 <code>servers[].ftpsCert</code>에 저장해 다시 묻지 않고, 바뀌면 경고와 함께 다시 질문. 거부하면 USER/PASS를 보내지 않음</li>
+  <li>실서버(pyftpdlib TLS_FTPHandler, 스크래치 가상환경)로 확인하다 발견·수정: ① TLS 1.3에서 업로드 후 응답(226)이 오지 않아 멈춤 — 업로드 중 읽지 않은 세션 티켓 때문에 소켓을 닫을 때 RST가 나가고 서버가 응답 없이 끊음(TLS 1.2로 제한하면 통과해 원인 확인). ② 보기 창처럼 다운로드를 중간에 멈추면 같은 이유로 멈춤. → 업로드했거나 끝까지 읽지 않은 TLS 데이터 연결은 close_notify 후 서버가 닫을 때까지(최대 10초) 읽고 닫음. ③ 응답 없는 명령 중에 <code>Close</code>가 잠금을 기다리며 멈춤 → 잠금을 못 얻으면 제어 소켓을 바로 닫음</li>
+  <li>테스트: <code>internal/transfer/ftps_test.go</code>(Go 가짜 FTPS 서버: explicit·implicit·자체 서명·시스템 신뢰·거부·AUTH 미지원·깨진 TLS·로그인 실패·다운로드 중단 — 중단 테스트는 수정을 끄면 15초 만에 실패), <code>app_ftps_test.go</code>(서버별 기억·변경 시 재질문), i18n 번역 테스트, 실서버용 <code>TestFTPRoundTrip</code>(CHOBOTERM_FTP_TLS)과 E2E <code>ftps.spec.ts</code>(E2E_FTPS 있을 때만)</li>
+  <li>확인: pyftpdlib FTPS·일반 FTP 왕복(목록·업로드·다운로드·중단·이어받기·이어 올리기) 각 3회 통과, 실서버 E2E 통과, <code>go vet</code>·<code>go test ./...</code>·프런트엔드 빌드·파일 창 E2E 통과. 창(Wails)의 메시지 상자 경로는 직접 확인하지 못함</li>
+</ul>
+
+<h2>2026-10-18 — 파일 전송 창 즐겨찾기 · 바로가기</h2>
+<ul>
+  <li>요청: Ctrl+Shift+F 파일 전송 창에 즐겨찾기나 바로가기 기능</li>
+  <li>경로 칸 옆 ☆(Ctrl+D): 지금 폴더를 즐겨찾기에 추가·빼기. ▾(Ctrl+B): 즐겨찾기, 홈 폴더, <code>/</code>, 이 창에서 지나온 최근 폴더(8개) 목록. ↑↓ Enter로 이동, Delete·✕로 빼기. Ctrl+1~9: n번째 즐겨찾기로 이동</li>
+  <li>저장: 서버(호스트+포트)별 설정 <code>sessions.json</code>의 <code>servers[].bookmarks</code>. 같은 서버의 다른 탭과 다음 접속에서도 쓰임. 바인딩 <code>FileBookmarks</code> · <code>SetFileBookmarks</code>(빈 값·중복 제거), FTP 탭도 서버 주소를 기억하도록 함(<code>internal/app/app.go</code>)</li>
+  <li>버그 발견·수정: 목록을 마우스로 누르면 포커스가 창 밖으로 나가 Esc·화살표가 안 먹음 → mousedown에서 포커스 유지(E2E가 수정 전 실패)</li>
+  <li>테스트: Go <code>TestFileBookmarksSavedPerServer</code>, E2E에 가짜 FTP 서버(<code>FakeFtpServer</code>, EPSV+MLSD)와 <code>files.spec.ts</code> 2개 추가 — 파일 창 첫 E2E. wire.golden·wailsjs 갱신, 도움말·README(한·영)·영어 사전 추가</li>
+  <li>확인: <code>go vet</code>·<code>go test ./...</code> 통과, 프런트엔드 빌드, E2E 79개 모두 통과</li>
+</ul>
+
+<h2>2026-10-18 — 보완 사항 검토 (코드 변경 없음)</h2>
+<ul>
+  <li>README·소스 구성·테스트·CI를 훑어 보완 후보 정리: E2E·프런트엔드 빌드 외 테스트가 CI에 없음, TypeScript 4.5, <code>~/.ssh/config</code>의 Include·ProxyCommand·Match 미지원, 옛 장비용 SSH 알고리즘(diffie-hellman-group1, CBC) 미지원, 테스트 없는 패키지(secret·localshell·terminal·config), Linux 키링 없을 때 비밀번호 저장 불가, X11 포워딩·FTPS·SCP 이어받기·macOS 미지원, 코드 서명 없음</li>
+</ul>
+
+<h2>2026-10-17 — Windows 로컬 셸에서 Ctrl+V · Win+V 붙여넣기</h2>
+<ul>
+  <li>요청: cmd·WSL 탭에서 다른 Windows 앱처럼 Ctrl+V, Win+V(클립보드 기록)로 붙여넣기</li>
+  <li>원인: xterm이 Ctrl+V를 ^V(0x16)로 보내고 기본 동작을 막아 paste 이벤트가 생기지 않음. Win+V도 선택한 항목을 Ctrl+V로 붙이므로 같은 문제</li>
+  <li>수정(<code>frontend/src/tabs.ts</code>): Windows의 로컬 셸(cmd·PowerShell·WSL) 탭이 연결된 동안 Ctrl+V를 xterm에서 빼서 브라우저가 paste 이벤트를 내게 함. 기존 paste 처리기를 그대로 거쳐 여러 줄 확인 창도 동작. SSH·Telnet·시리얼 탭과 Linux에서는 이전처럼 ^V 전송(Ctrl+Shift+V는 그대로)</li>
+  <li>도움말(한·영)에 "Ctrl+V · Win+V" 줄 추가</li>
+  <li>보완: WSL의 vim(블록 선택)·nano(다음 페이지)·less 등 전체 화면 프로그램(대체 화면 버퍼) 안에서는 Ctrl+V를 ^V로 보냄. 그 안에서 붙여넣기는 Ctrl+Shift+V·우클릭. cmd에서 <code>prompt $E[?1049h</code>로 대체 화면에 들어가는 E2E 테스트 추가(보완을 끄면 실패), 전체 E2E 77개 통과</li>
+  <li>확인: E2E <code>paste.spec.ts</code>에 회귀 테스트 추가(수정을 끄면 실패, 켜면 통과). 프런트엔드 빌드, <code>go vet</code>·<code>go test ./...</code>, E2E 76개 중 75개 통과(고양이 기지개 테스트 1개는 병렬 부하 때 간헐 실패, 단독 반복 6/6 통과 · 이번 변경과 무관)</li>
+</ul>
+
+<h2>2026-10-16 — Windows CI 간헐 실패 수정 (v0.2.32 릴리스 중단 원인)</h2>
+<ul>
+  <li>원인: release 실행 38772713188의 Windows 테스트에서 <code>TestEveryMethodWithoutWindow</code>가 "DockerEngineInfo didn't return"으로 실패. DPAPI 문제가 아님(<code>internal/store</code>는 통과). 러너에 설치된 docker의 <code>docker version</code>이 가끔 10초 감시 시간보다 오래 걸림. 같은 커밋이 CI에선 통과했고 이전 CI 실패 2건도 같은 원인</li>
+  <li>재현: 15초 멈추는 가짜 <code>docker.bat</code>을 PATH에 두면 같은 실패(DockerEngineInfo·DockerList)</li>
+  <li>수정: 이 테스트 동안 PATH를 빈 폴더로 바꿔 docker·podman을 숨김. 테스트 목적은 창 없이 Wails를 부르지 않는지 확인하는 것이라 엔진 실행은 불필요</li>
+  <li>확인: 같은 재현 조건에서 1.6초에 통과, <code>go vet</code>·<code>internal/app</code> 테스트 통과. 푸시 후 v0.2.32 릴리스를 손으로 다시 실행</li>
+</ul>
+
+<h2>2026-10-16 — 작업 찌꺼기 파일 정리</h2>
+<ul>
+  <li>삭제: <code>output/</code>(44MB), <code>tmp/</code>(15MB), 고양이 스프라이트 검토용 이미지·GIF·영상. 결과는 이미 커밋되어 있고 <code>docs/cat-artwork.md</code> 절차로 다시 만들 수 있음</li>
+  <li>삭제: <code>frontend/e2e/.tmp</code>(21MB, E2E 임시), <code>tools/__pycache__</code>(파이썬 캐시). 모두 git 미추적이라 커밋 변경 없음</li>
+  <li>유지: 빌드 결과물(<code>build/bin</code>, <code>release/</code>, <code>frontend/dist-termux</code>), Go 임베드에 필요한 <code>frontend/dist</code>, <code>node_modules</code></li>
+</ul>
+
+<h2>2026-10-16 — V0.2.32: 고양이 그림 통일과 마우스 반응</h2>
+<ul>
+  <li>버전 0.2.31 → 0.2.32. Go 버전 상수, Wails 제품 버전, 한·영 README와 릴리스 예시, 아키텍처 그림을 함께 갱신</li>
+  <li>전체 64프레임의 색감·체격을 기지개 고양이에 맞춤. 걷기는 원본 영상의 얼굴 각도를 유지하면서 얼굴을 키우고, 눈을 뜬 43프레임의 양쪽 눈 크기를 보정. 눈을 감거나 등을 보이는 21프레임의 표정은 유지</li>
+  <li>점프 최대 높이 28px로 낮추고 기상·기지개·구르기·착지의 연결 프레임을 보완. 사용 중 주기적으로 기지개를 켜며, 잠든 직후 수면 표시를 재생</li>
+  <li>고양이 위에 마우스를 잠깐 올리면 배 보이며 구르기. 걸어가는 방향 앞 약 70px 안에 커서가 있으면 멈추고 기지개. 좌우 이동 모두 반응하고 뒤쪽·멀리 위의 커서는 무시. 클릭·끌기 우선, 점프 중 배 보이기는 착지 뒤 시작</li>
+  <li>이미지 재생성·미리보기·눈 크기 검사 도구와 <code>docs/cat-artwork.md</code>에 제작 방법 기록. 수정한 실제 스프라이트로 걷기 24프레임과 전체 동작 비교 영상을 제작하고 브라우저 재생 확인</li>
+  <li>확인: <code>go vet ./...</code>, <code>go test ./...</code>, 프런트엔드 빌드, 고양이 브라우저 테스트 19개 통과. 버전 표기 일치와 한·영 아키텍처 그림의 글자 배치 확인</li>
+</ul>
+
+<h2>2026-10-16 — PR 머지와 브랜치 정리, CLAUDE.md 규칙 정리</h2>
+<ul>
+  <li>고양이 작업을 PR #26으로 main에 머지(버전 그대로라 릴리스 없음)</li>
+  <li>원격 브랜치 삭제: <code>cat-new-sheet</code>, <code>ccr-c54e43b7-8qlnxo</code>(이전 PR들), <code>release</code>(v0.2.23에서 멈춘 옛 브랜치). 모두 커밋이 main에 들어 있어 잃은 코드 없음. 남은 브랜치는 main 하나</li>
+  <li>CLAUDE.md에서 <code>release</code> 브랜치 설명(PR #27)과 "history*.html은 고치지 않는다" 규칙(PR #28)을 지움: 작업 기록은 다시 history.html에 남김</li>
+</ul>
+
+<h2>2026-10-16 — 고양이: 새 스프라이트 시트, 커서 바라보기 · 점프, 30초 무입력 시 잠들기</h2>
+<ul>
+  <li>스프라이트: 새 시트(앉기·하품, 기지개, 졸다 웅크려 자기, 깨기, 웅크림→도약→착지)로 교체. 뒤돌아보기와 배 보이며 구르기는 요청대로 v0.2.31 그림에서 꺼내 <code>tools/cat_keep.png</code>로 유지</li>
+  <li>걷기: 먼저 GIF로 만들어 영상(「고양이 걷기 개선.mp4」)과 비교. 시트의 걷기 8장은 어떤 순서로도 디딘 발이 미끄러지고(프레임 간 필요한 이동 1~18px) 꼬리가 3장만 올라가 깜빡여 제외. 영상 78~101번(24프레임, 1초 한 보폭)을 사용: 이동 거리 평균 2.75px로 고르고, 다리가 실제 고양이 평보처럼 좌우 번갈아 움직임. 영상 잘라내기에서 다리 사이 회색이 남던 것은 작은 구멍만 메우도록 고침</li>
+  <li><code>tools/make_cat.py</code>: <code>시트 영상 첫프레임 간격 개수 [미리보기폴더]</code>. 미리보기 폴더에 walk.gif(영상 원본과 실제 이동 걷기 비교) · acts.gif(모든 동작) · 아틀라스를 만듦</li>
+  <li>반응: 키 입력 시 터미널 커서, 클릭 시 그 자리를 향해 돌아봄 → 멀면 걸어가고, 닿는 높이면 웅크려 노려보고, 높으면 앉아서 올려다봄. 가끔 최대 150px 높이 포물선으로 뛰어올라 잡으려 함. 30초 동안 키보드·마우스 입력이 없으면 조금 걷다가 졸고 웅크려 잠(zZ), 다음 입력에 깸. 잠들기 전 입력이 오면 낮잠 취소</li>
+  <li>걷기 외 프레임은 코 위치를 고정해 이어 붙임(시트 칸 안 위치가 들쭉날쭉해서). <code>#cat</code>에 data-act · data-pose · data-dir를 달아 테스트와 DevTools에서 상태 확인</li>
+  <li>확인: go vet · go test · 화면 빌드 통과, 고양이 E2E 11개 통과(새 3개: 클릭한 쪽 돌아보기, 입력 중 커서 쪽 보기, 30초 뒤 잠들고 키 입력에 깨기). 반응 동작(점프 궤적 등)은 실제 화면 캡처로는 보지 못함</li>
+  <li>브랜치 <code>cat-new-sheet</code>에 커밋 후 푸시(버전은 그대로라 릴리스는 돌지 않음)</li>
+</ul>
+
+<h2>2026-10-13 — V0.2.21 릴리스</h2>
+<ul>
+  <li>버전 0.2.20 → 0.2.21: <code>internal/version/version.go</code>, <code>wails.json</code>, README(한·영) 제목과 릴리스 절차 예시, release.yml 주석</li>
+  <li>아키텍처 그림(docs/architecture.svg · architecture_en.svg)을 새 구조에 맞춤: Go 쪽 이름을 패키지(app · sshconn · telnet · terminal · localshell · transfer · serial · store · config · secret · i18n · luahost)로, 화면 쪽 첫 칸을 main · tabs · connection으로. NEW 표시는 이번에 바뀐 곳(Go 패키지 · 화면 모듈)으로 옮기고 V0.2.18 때의 표시는 지움. Edge로 그려서 글자가 칸을 넘지 않는지 확인</li>
+  <li>V0.2.20 이후 들어간 것: 접속 창 ▼ 버튼 닫힘, 접속 직후 첫 출력 유지, main.ts 분할, Go 패키지 정리, E2E 테스트</li>
+  <li>v0.2.21 태그를 푸시해 GitHub Actions(release 워크플로)로 발행하고, 이전 릴리스 V0.2.20은 삭제(태그는 유지)</li>
+</ul>
+
+<h2>2026-10-13 — Go 소스를 폴더(패키지)별로 정리</h2>
+<ul>
+  <li>루트에 있던 Go 파일 146개(package main 하나)를 패키지로 나눔. 루트에는 진입점 <code>main.go</code>(app.Main 호출)와 <code>icon.go</code>(창 아이콘 임베드)만 남음</li>
+  <li>구조: <code>internal/app</code>(App · 탭 · 화면이 부르는 메서드 · 웹 서버 · 창), <code>terminal</code>(Session · 접속 요청 · 프로토콜 판별), <code>sshconn</code> · <code>telnet</code> · <code>serial</code> · <code>localshell</code>(연결 종류), <code>transfer</code>(SFTP · SCP · FTP · Zmodem), <code>store</code> · <code>config</code> · <code>secret</code>(기록 · 세션 · 설정 · 암호화), <code>luahost</code>, <code>sessionlog</code>, <code>codec</code>, <code>i18n</code>, <code>update</code>, <code>dbg</code>, <code>version</code>, <code>osutil</code>, 테스트 공용 <code>testutil</code> · <code>sshconn/sshtest</code>. 화면과 영어 사전 임베드는 <code>frontend</code> 패키지(go:embed는 자기 폴더 아래만 읽음)</li>
+  <li>먼저 만든 안전망: <code>wire_test.go</code>(화면이 부를 수 있는 메서드 73개와 시그니처, JSON 태그가 있는 모든 구조체, 기본 설정을 testdata/wire.golden과 비교 + Go가 보내는 이벤트 이름 = 화면이 듣는 이름), <code>tools/vet_all.sh</code>(Windows · Linux · macOS · Termux, 창/headless 6개 구성 타입 검사). 골든 파일은 처음부터 끝까지 한 글자도 바뀌지 않음</li>
+  <li>방법: 코드는 손으로 옮기지 않고 임시 도구(go/types 기반, 6개 빌드 구성 모두 분석)로 파일 단위 이동 → 다른 패키지에서 쓰는 이름만 내보내고(대문자) 참조 · import를 고침. 옮길 코드가 남는 코드에 의존하면 거부하고, App에 내보낸 메서드가 생기면(= 화면 · 브라우저가 부를 수 있게 됨) 거부하도록 함. 화면이 부르는 App 메서드는 로직과 분리해 <code>app_*.go</code>에 둠</li>
+  <li>단계마다(패키지 묶음별 커밋 7개) vet_all · go test 통과 확인, 화면 타입은 생성 파일을 갱신해 tsc로 확인. Go 테스트 함수 166개 이름 목록이 전후 동일. 마지막에 E2E 53개 통과, <code>wails build</code>로 창 프로그램 빌드 후 별도 설정 폴더로 잠깐 실행해 디버그 로그로 창 모드 바인딩 동작 확인</li>
+  <li>함께 바뀐 것: ① 버전은 이제 <code>internal/version/version.go</code>의 <code>Version</code>에서 올림(build_linux.sh · README 반영) ② Wails 생성 파일이 <code>wailsjs/go/main</code> → <code>wailsjs/go/app</code>, 타입 이름공간이 main → app · config · store · terminal · transfer 등 패키지 이름으로 바뀌어 화면 코드의 import와 타입 참조를 맞춤(web_shim.js의 window.go.main → window.go.app) ③ README의 실서버 테스트 명령은 <code>go test ./... -run …</code>으로</li>
+  <li>남긴 것: 웹 서버(web*.go)는 App과 서로 참조해서 internal/app 안에 그대로 둠(나누려면 인터페이스를 새로 설계해야 해서 동작 변경 위험). Linux 창 빌드(cgo)는 이 PC에서 타입 검사만 했고 실제 빌드는 CI에 맡김</li>
+</ul>
+
+<h2>2026-10-13 — 접속 창 ▼ 버튼, 접속 직후 첫 출력 사라짐 수정</h2>
+<ul>
+  <li>접속 창 ▼ 버튼: 다시 눌러도 목록이 닫히지 않던 문제 수정. 버튼 mousedown에서 포커스 이동을 막아(Host 칸 blur → 목록 닫힘 → click이 다시 엶) click이 열기 · 닫기를 번갈아 하게 함</li>
+  <li>접속 직후 서버가 바로 보낸 첫 출력이 지워지던 문제 수정. 원인: Go는 Connect가 끝나기 전에 출력 전달을 시작하는데(tab.start), 화면은 Connect가 돌아온 뒤에 term.reset()을 해서 먼저 도착한 출력까지 지움. 수정: tab.start가 출력보다 먼저 <code>term:open</code>(탭 번호, 인코딩) 이벤트를 보내고, 화면은 그때 지움(connection.ts의 freshScreen). FTP처럼 세션이 없으면 전처럼 Connect 뒤에 지움. 도커 탭도 같은 방식. 접속 실패 시에는 화면을 그대로 둠</li>
+  <li>테스트: E2E 2개 추가(인사말이 남는지 · 다시 연결하면 옛 출력은 지워지고 새 인사말이 보이는지, 접속 실패 시 화면 유지) + ▼ 버튼 확인 추가 → 53개 통과. Go 테스트 TestTermOpenComesBeforeTheSessionsOutput 추가, go test 통과. 고치기 전에는 새 테스트가 실패함을 먼저 확인</li>
+  <li>창(Wails) 모드에서는 직접 확인하지 않음: 테스트는 브라우저(웹 모드)로만 돎</li>
+</ul>
+
+<h2>2026-10-13 — 화면 E2E 테스트 추가, main.ts 분할</h2>
+<ul>
+  <li>E2E 테스트(frontend/e2e, Playwright) 51개 추가: 테스트마다 창 없는 choboterm(-tags headless)을 빈 포트 · 별도 설정 폴더(APPDATA · USERPROFILE을 임시 폴더로)로 띄우고 이 PC의 Edge로 화면을 조작. 탭, 접속 창, 화면 분할, 탭 메뉴 · 색 테마, 단축키 · 글꼴 크기, Lua 콘솔, 붙여넣기, 테스트용 TCP 서버(Telnet으로 인식)로 끊김 · 자동 재접속 확인. 실행: frontend에서 <code>npm run test:e2e</code></li>
+  <li>다루지 않는 것: SSH · FTP · 시리얼 · 도커(실제 서버 필요), PC 클립보드(사용자가 복사한 내용을 덮어쓰므로 paste 이벤트로만 확인), 창 전용 기능. 명령이 cmd 기준이라 Windows 전용. CI에는 아직 넣지 않음</li>
+  <li>main.ts 2,561줄 → 176줄. 코드는 줄 단위로 그대로 옮김(스크립트로 원본과 대조: 바뀐 것은 <code>active = …</code> → <code>setActive(…)</code>, 버전 대입 → <code>setVersion(v)</code>, 구역 주석뿐). 새 파일: tabstate(공유 상태) · notify · title · look · clipboard · split · shortcuts · luaconsole · connection · connectdialog · tabs · tabmenu · panels. 가장 큰 파일은 connectdialog.ts 545줄</li>
+  <li>tabs ↔ connectdialog ↔ tabmenu ↔ panels는 서로 import함(함수 안에서만 부르므로 로딩 순서 문제 없음). debug.ts는 전처럼 맨 먼저 로드</li>
+  <li>단계마다(공유 상태 · 저수준 → connection → 나머지) tsc · 빌드 · E2E 51개 통과 후 커밋. 일부러 버그를 넣어(retry 표시 안 지움) 테스트가 실패하는 것도 확인. VITE_TERMUX=1 빌드 통과</li>
+  <li>테스트하다 본 기존 동작(고치지 않음): ① 접속 창의 ▼ 버튼은 목록을 열기만 하고 다시 눌러도 닫히지 않음(Host 칸 blur로 닫힌 직후 click이 다시 엶) ② 접속 직후 서버가 바로 보낸 첫 출력이 화면 초기화(term.reset)에 지워질 수 있음(로컬 테스트 서버의 인사말이 매번 사라짐)</li>
+</ul>
+
+<h2>2026-10-12 — 릴리스 정리: V0.2.20만 남김</h2>
+<ul>
+  <li>history.html이 30KB에 가까워 이전 기록을 history_20261012_233456.html로 백업하고 새로 시작</li>
+  <li>저장소에 release 브랜치는 없음(원격 브랜치는 main 하나) → GitHub Releases 정리로 처리</li>
+  <li>이전 릴리스 V0.2.18 삭제 → 남은 릴리스는 V0.2.20 하나(Latest). git 태그(v0.1.8 ~ v0.2.20)는 모두 유지</li>
+  <li>삭제 전에 세션 임시 폴더에 내려받아 둔 V0.2.18 첨부 파일 4개와 릴리스 노트는 필요 없다고 하여 삭제 → V0.2.18 바이너리는 남아 있지 않음(필요하면 v0.2.18 태그에서 다시 빌드)</li>
+</ul>
+
+</body>
+</html>
