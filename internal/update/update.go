@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -29,6 +31,26 @@ type UpdateInfo struct {
 
 // LatestReleaseURL is the GitHub API for the newest release; tests may replace it.
 var LatestReleaseURL = "https://api.github.com/repos/chobocho/choboterm/releases/latest"
+
+// ReleasesPage is where the releases are; a release's own page is under it.
+const ReleasesPage = "https://github.com/chobocho/choboterm/releases"
+
+// maxReleaseAnswer is far more than GitHub's answer for one release (some
+// tens of KB with the notes and the files).
+const maxReleaseAnswer = 1 << 20
+
+// releasePage returns the page to open for a release. The address in the
+// answer is handed to the system's browser opener, so it is only used when
+// it is a page of the releases; anything else (another site, file:, ...)
+// becomes the releases page itself.
+func releasePage(addr string) string {
+	u, err := url.Parse(addr)
+	if err != nil || u.Scheme != "https" || u.Host != "github.com" || u.User != nil ||
+		!strings.HasPrefix(u.Path, "/chobocho/choboterm/releases") {
+		return ReleasesPage + "/latest"
+	}
+	return addr
+}
 
 // Every is how often the check at start asks GitHub.
 const Every = 24 * time.Hour
@@ -55,14 +77,14 @@ func LatestRelease() (latest, page string, err error) {
 		TagName string `json:"tag_name"`
 		HTMLURL string `json:"html_url"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReleaseAnswer)).Decode(&r); err != nil {
 		return "", "", err
 	}
 	v := strings.TrimLeft(r.TagName, "vV")
 	if parseVersion(v) == nil {
 		return "", "", errors.New("알 수 없는 버전: " + r.TagName)
 	}
-	return v, r.HTMLURL, nil
+	return v, releasePage(r.HTMLURL), nil
 }
 
 // parseVersion reads "0.2.13" as numbers, or nil if it isn't one.
