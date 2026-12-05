@@ -20,6 +20,12 @@ var debugLog struct {
 }
 
 func init() {
+	// Not in the Lua host (choboterm started again as "--lua-host" for each
+	// script, with the same folder and environment): os.Create there emptied
+	// the log the app itself was writing.
+	if isLuaHost(os.Args) {
+		return
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return
@@ -30,6 +36,12 @@ func init() {
 	}
 	debugLog.f, _ = os.Create(filepath.Join(dir, "debug.log"))
 	Printf("debug log started, version %s", version.Version)
+}
+
+// isLuaHost reports whether the command line is that of the script host
+// (see luahost.Run and app.Main).
+func isLuaHost(args []string) bool {
+	return len(args) > 1 && args[1] == "--lua-host"
 }
 
 func Printf(format string, args ...interface{}) {
