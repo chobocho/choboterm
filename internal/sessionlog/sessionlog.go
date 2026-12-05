@@ -234,7 +234,7 @@ func (p *PlainText) rune(r rune, out []byte) []byte {
 		if r >= 0x40 && r <= 0x7e {
 			p.state = ptText
 			p.csi(r)
-		} else if r < 0x80 {
+		} else if r < 0x80 && len(p.params) < maxCSIParams {
 			p.params = append(p.params, byte(r))
 		}
 		return out
@@ -275,6 +275,15 @@ func (p *PlainText) rune(r rune, out []byte) []byte {
 	return out
 }
 
+// What the server sends decides the cursor column, and put fills the line
+// with spaces up to it: without a limit "ESC[2000000000C" and one character
+// would ask for gigabytes. No terminal is this wide. Parameters are numbers,
+// so more than a few bytes of them are noise.
+const (
+	maxCursorCol = 4096
+	maxCSIParams = 64
+)
+
 // put writes r at the cursor, overwriting what is there.
 func (p *PlainText) put(r rune) {
 	if p.stamp && p.started.IsZero() {
@@ -307,11 +316,11 @@ func (p *PlainText) csi(final rune) {
 			p.Line = p.Line[:0]
 		}
 	case 'C': // cursor forward
-		p.col += n
+		p.col = min(p.col+min(n, maxCursorCol), maxCursorCol)
 	case 'D': // cursor back
 		p.col = max(0, p.col-n)
 	case 'G': // cursor to column
-		p.col = n - 1
+		p.col = min(n-1, maxCursorCol)
 	}
 }
 

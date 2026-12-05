@@ -1,6 +1,7 @@
 package sessionlog
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -86,5 +87,38 @@ func TestLogTimestamps(t *testing.T) {
 	raw += string(l.stampRaw([]byte("last")))
 	if want := s1 + "\x1b[31mred\x1b[0m\r\n" + s1 + "more\r\n" + s2 + "last"; raw != want {
 		t.Errorf("raw:\n got %q\nwant %q", raw, want)
+	}
+}
+
+// The server moves the cursor; the line must not be padded with spaces
+// without limit (ESC[2000000000C and one character asked for gigabytes).
+func TestCursorColumnIsLimited(t *testing.T) {
+	for _, in := range []string{
+		"\x1b[2000000000Cx",
+		"\x1b[2000000000Gx",
+		"\x1b[4000C\x1b[4000C\x1b[4000Cx", // adds up over several sequences
+		"\x1b[99999999999999999999Cx",
+	} {
+		p := &PlainText{}
+		p.Feed([]byte(in))
+		if len(p.Line) > maxCursorCol+1 {
+			t.Errorf("%q: line of %d runes", in, len(p.Line))
+		}
+	}
+	// Ordinary cursor moves still work.
+	p := &PlainText{}
+	if got := string(p.Feed([]byte("ab\x1b[3Cc\x1b[2Gx\r\n"))); got != "ax   c\r\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestCSIParamsAreLimited(t *testing.T) {
+	p := &PlainText{}
+	p.Feed([]byte("\x1b[" + strings.Repeat("1", 1<<20)))
+	if len(p.params) > maxCSIParams {
+		t.Errorf("params buffer holds %d bytes of an unfinished sequence", len(p.params))
+	}
+	if got := string(p.Feed([]byte("mok\r\n"))); got != "ok\r\n" {
+		t.Errorf("after the sequence: %q", got)
 	}
 }
