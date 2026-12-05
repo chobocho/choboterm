@@ -71,6 +71,7 @@ var (
 	errZmTimeout      = errors.New("Zmodem 응답 시간이 초과되었습니다")
 	errZmRemoteCancel = errors.New("상대편이 Zmodem 전송을 취소했습니다")
 	errZmBadPacket    = errors.New("Zmodem 패킷 오류")
+	errZmTooMuch      = errors.New("상대편이 알린 크기보다 많이 보내 Zmodem 전송을 멈췄습니다")
 )
 
 // FindZmodemStart returns the index where a ZMODEM session starts in data
@@ -575,7 +576,10 @@ func UniquePath(dir, name string) string {
 	ext := filepath.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
 	for i := 1; ; i++ {
-		if _, err := os.Stat(p); errors.Is(err, os.ErrNotExist) {
+		// Only a name that is there needs another one. Any error ends the
+		// search: a name the system refuses (too long, say) is refused with
+		// " (n)" too, and creating the file reports why.
+		if _, err := os.Stat(p); err != nil {
 			return p
 		}
 		p = filepath.Join(dir, fmt.Sprintf("%s (%d)%s", stem, i, ext))
@@ -643,6 +647,10 @@ func (p *ZmodemPeer) receiveFile(name string, size int64, o ZmodemOptions) (stri
 					return "", err
 				}
 				retries = 0
+				// The size the sender announced is the most it may write here.
+				if size >= 0 && offset+int64(len(data)) > size {
+					return "", errZmTooMuch
+				}
 				if _, err := f.Write(data); err != nil {
 					return "", err
 				}

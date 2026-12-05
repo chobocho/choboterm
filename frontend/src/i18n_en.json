@@ -240,6 +240,7 @@
   "삭제": "Delete",
   "삭제 (Delete)": "Delete (Delete)",
   "상대편이 Zmodem 전송을 취소했습니다": "The other side cancelled the Zmodem transfer",
+  "상대편이 알린 크기보다 많이 보내 Zmodem 전송을 멈췄습니다": "Zmodem stopped: the other side sent more than the size it announced",
   "상위 폴더 (Backspace · Alt+↑)": "Parent folder (Backspace · Alt+↑)",
   "상태": "Status",
   "새 세션": "New session",

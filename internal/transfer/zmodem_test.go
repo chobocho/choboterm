@@ -3,9 +3,12 @@ package transfer
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -201,5 +204,75 @@ func TestZmodemLrzsz(t *testing.T) {
 		if got := testutil.WSLRun(t, "cat /tmp/zt/in/올림.txt", nil); !bytes.Equal(got, small) {
 			t.Fatalf("escAll=%v rz 올림.txt: %q", escAll, got)
 		}
+	}
+}
+
+// zfileOffer is what a sender starts a file with: ZFILE and its name and size.
+func zfileOffer(name string, size int64) []byte {
+	q := &ZmodemPeer{}
+	out := q.appendBinHeader(nil, flagHeader(zFILE, zcBIN), true)
+	return q.appendData(out, []byte(fmt.Sprintf("%s\x00%d 0 0 0 1 %d\x00", name, size, size)), zCRCW, true)
+}
+
+// A name the system refuses (too long) gave an error other than "not exist"
+// for every " (n)" candidate, and the search for a free name never ended.
+func TestUniquePathEndsOnRefusedName(t *testing.T) {
+	dir := t.TempDir()
+	done := make(chan string, 1)
+	go func() { done <- UniquePath(dir, strings.Repeat("a", 300)+".txt") }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("UniquePath did not return")
+	}
+	// A name that exists still gets " (1)".
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := filepath.Base(UniquePath(dir, "a.txt")); got != "a (1).txt" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// The same from a remote sz: receiving must end with an error, not hang.
+func TestZmodemReceiveRefusedName(t *testing.T) {
+	in := make(chan []byte, 1)
+	in <- zfileOffer(strings.Repeat("a", 300)+".txt", 5)
+	p := &ZmodemPeer{Ctx: context.Background(), In: in, Write: func([]byte) error { return nil }, Timeout: 50 * time.Millisecond}
+	done := make(chan error, 1)
+	go func() {
+		_, err := ZmodemReceive(p, ZmodemOptions{Dir: t.TempDir(), Progress: noProgress})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a 300-character name was accepted")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("ZmodemReceive did not return")
+	}
+}
+
+// The sender announces a size; it can't write more than that here.
+func TestZmodemReceiveStopsAtAnnouncedSize(t *testing.T) {
+	dir := t.TempDir()
+	q := &ZmodemPeer{}
+	input := zfileOffer("small.txt", 10)
+	input = append(input, q.appendBinHeader(nil, posHeader(zDATA, 0), true)...)
+	for i := 0; i < 20; i++ {
+		input = q.appendData(input, bytes.Repeat([]byte{'x'}, 1024), zCRCG, true)
+	}
+	input = q.appendData(input, nil, zCRCE, true)
+	input = append(input, q.appendBinHeader(nil, posHeader(zEOF, 20*1024), true)...)
+	in := make(chan []byte, 1)
+	in <- input
+	p := &ZmodemPeer{Ctx: context.Background(), In: in, Write: func([]byte) error { return nil }, Timeout: 50 * time.Millisecond}
+	saved, err := ZmodemReceive(p, ZmodemOptions{Dir: dir, Progress: noProgress})
+	if !errors.Is(err, errZmTooMuch) || len(saved) != 0 {
+		t.Fatalf("saved %v, err %v", saved, err)
+	}
+	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+		t.Fatalf("a partial file was left: %v", ents)
 	}
 }
