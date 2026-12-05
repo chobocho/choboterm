@@ -9,6 +9,7 @@ import {app, store} from '../wailsjs/go/models';
 import {BrowserOpenURL} from '../wailsjs/runtime/runtime';
 import {ask} from './dialog';
 import {saveSettings, settings} from './settings';
+import {named} from './i18n';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -84,7 +85,7 @@ function paint() {
         const tr = body.insertRow();
         if (i === selected) tr.className = 'sel';
         tr.title = `${c.id}\n${c.image}\n만든 지: ${c.created}`;
-        tr.insertCell().textContent = c.name;
+        named(tr.insertCell(), c.name);
         tr.insertCell().textContent = c.image;
         const st = tr.insertCell();
         st.textContent = c.status;

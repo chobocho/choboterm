@@ -5,7 +5,7 @@ import {dbg} from './debug';
 import {Terminal} from '@xterm/xterm';
 import {forwardsTabClosed} from './forwards';
 import {containersTabClosed, engineOf} from './containers';
-import {tr} from './i18n';
+import {named, tr} from './i18n';
 import {settings} from './settings';
 import {closeFiles, forgetFiles, openFiles} from './files';
 import {CloseTab, Connect, Disconnect, DockerOpen, Send, SetEncoding, StartLog, StopLog, TabTheme} from '../wailsjs/go/app/App';
@@ -19,6 +19,7 @@ import {applyEncoding, applyLook} from './look';
 export function setState(t: Tab, state: TabState) {
     t.state = state;
     t.el.classList.toggle('on', state !== 'idle');
+    if (t.docker || t.req) named(t.label); // a session's or a host's name from here on, not the page's "새 탭"
     if (t.docker) {
         const d = t.docker;
         t.label.textContent = d.mode === 'logs' ? `📜 ${d.name}` : `🐳 ${d.name}`;

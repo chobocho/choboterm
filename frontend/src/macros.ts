@@ -3,6 +3,7 @@
 
 import {config} from '../wailsjs/go/models';
 import {refreshMacros, saveSettings, settings} from './settings';
+import {named} from './i18n';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -94,6 +95,7 @@ function paintList() {
         key.textContent = m.key;
         const name = document.createElement('span');
         name.textContent = label(m);
+        if (label(m) !== '(이름 없음)') named(name); // the user's own words
         li.append(key, name);
         if (i === selected) li.className = 'sel';
         li.addEventListener('mousedown', ev => {

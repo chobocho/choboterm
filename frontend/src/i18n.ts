@@ -80,6 +80,23 @@ export function tr(s: string): string {
     return out;
 }
 
+/**
+ * Marks el as showing a name the user or a server gave (a file, a session, a
+ * macro), and sets it if given. Such a name is not the page's text: a folder
+ * called 삭제 was listed as "Delete" on the English screen. The mark is
+ * HTML's own, so a translating browser leaves it alone too.
+ */
+export function named<T extends HTMLElement>(el: T, name?: string): T {
+    el.translate = false;
+    if (name !== undefined) el.textContent = name;
+    return el;
+}
+
+/** A span holding a name (see named), for where the page's own text stands next to it. */
+export function nameSpan(name: string): HTMLSpanElement {
+    return named(document.createElement('span'), name);
+}
+
 export function currentLang(): Lang {
     return lang;
 }
@@ -87,8 +104,9 @@ export function currentLang(): Lang {
 // ---- The page ----
 
 const ATTRS = ['title', 'placeholder'];
-// Not translated: terminals, file contents in the viewer, the help window.
-const SKIP = '.xterm, .cm-content, #help';
+// Not translated: terminals, file contents in the viewer, the help window,
+// names (see named).
+const SKIP = '.xterm, .cm-content, #help, [translate="no"]';
 
 function skipped(n: Node): boolean {
     const el = n instanceof Element ? n : n.parentElement;

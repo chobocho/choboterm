@@ -4,6 +4,7 @@
 import {DeleteSession, ExportSessions, GetSessions, ImportPuTTY, ImportSessions, SaveSession} from '../wailsjs/go/app/App';
 import {store} from '../wailsjs/go/models';
 import {ask, askOpen} from './dialog';
+import {nameSpan} from './i18n';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -195,7 +196,8 @@ function paintList(selectId?: string) {
             smList.appendChild(h);
         }
         const li = document.createElement('li');
-        li.textContent = x.name || x.host || '(새 세션)';
+        if (x.name || x.host) li.appendChild(nameSpan(x.name || x.host));
+        else li.textContent = '(새 세션)';
         const meta = document.createElement('span');
         meta.className = 'meta';
         meta.textContent = x.port > 0 ? `${x.login ? x.login + '@' : ''}${x.host}:${x.port}` : x.host ? '로컬 셸' : '';

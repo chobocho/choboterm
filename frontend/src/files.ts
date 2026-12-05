@@ -21,6 +21,7 @@ import {EventsOn, OnFileDrop} from '../wailsjs/runtime/runtime';
 import {ask, askText} from './dialog';
 import {viewerOpen} from './viewer-state';
 import {imageOpen, isImage, openImages} from './imageview';
+import {named} from './i18n';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -156,7 +157,9 @@ function paintList(v: View) {
         const tr = body.insertRow();
         if (e.isDir) tr.className = 'dir';
         if (e === UP) tr.classList.add('up');
-        tr.insertCell().textContent = e === UP ? '.. (상위 폴더)' : e.name;
+        const name = tr.insertCell();
+        if (e === UP) name.textContent = '.. (상위 폴더)';
+        else named(name, e.name);
         const size = tr.insertCell();
         size.className = 'num';
         size.textContent = e.isDir ? '' : formatSize(e.size);
@@ -919,7 +922,7 @@ EventsOn('xfer:progress', (id: number, p: XferProgress) => {
     xferTab = id;
     placeXfer();
     xfer.hidden = false;
-    xferName.textContent = `${p.upload ? '⬆' : '⬇'} ${p.name}`;
+    named(xferName, `${p.upload ? '⬆' : '⬇'} ${p.name}`);
     const pct = p.total > 0 ? Math.min(100, (p.done / p.total) * 100) : 0;
     xferBar.style.width = `${pct}%`;
     const secs = (Date.now() - started) / 1000;

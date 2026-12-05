@@ -9,6 +9,7 @@ import {active, DialogState, focusActive, Tab, tabs} from './tabstate';
 import {toast} from './notify';
 import {cancelRetry, connectTab, openFilesFor, setState} from './connection';
 import {activate, closeTab, createTab} from './tabs';
+import {nameSpan} from './i18n';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -344,7 +345,7 @@ function showList() {
             hostList.appendChild(h);
         }
         const li = document.createElement('li');
-        li.textContent = e.session?.name ?? e.host;
+        li.appendChild(nameSpan(e.session?.name ?? e.host));
         const meta = document.createElement('span');
         meta.className = 'meta';
         const where = e.session && e.session.name !== e.host ? `${e.host} · ` : '';
